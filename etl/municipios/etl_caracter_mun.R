@@ -92,6 +92,17 @@ lista_de_indicadores <- readxl::read_excel(caminho_indicador, sheet = "Municípi
 cli_alert_success("Dicionário de indicadores carregado ({nrow(lista_de_indicadores)} registros).")
 
 # ------------------------------------------------------------------------------
+# 4.1 DICIONÁRIO TERRITORIAL: REGIÕES DE DESENVOLVIMENTO (RD - PERNAMBUCO)
+# ------------------------------------------------------------------------------
+# 1. Busca os 185 registros oficiais diretamente na API do IBGE (UF 26 = PE)
+
+df_rd_pe <- readxl::read_xlsx(file.path(DIR_RAW_AURORA, "traducao.xlsx")) %>%
+  mutate(cod_municipio = substr(str_trim(as.character(codibge)), 1, 6), 
+         nm_municipio_oficial = ppv_municipio, 
+         rd = regiao_desenvolvimento) %>%
+  select(cod_municipio, nm_municipio_oficial, rd)
+
+# ------------------------------------------------------------------------------
 # 5. EXTRAÇÃO E TRATAMENTO TEMÁTICO
 # ------------------------------------------------------------------------------
 
@@ -288,12 +299,27 @@ cli_alert_success("VAB setorial processado.")
 url_seguranca <- "https://docs.google.com/spreadsheets/d/1yPbzgctnAvE9p_Vuj_-EbepV_FsTkMQ3H0BNAQfdMtE/edit?gid=1743084514#gid=1743084514"
 caminho_temp_seg <- tempfile(fileext = ".xlsx")
 
-drive_download(file = googledrive::as_id(url_seguranca), path = caminho_temp_seg, overwrite = TRUE)
+googledrive::drive_download(
+  file      = googledrive::as_id(url_seguranca),
+  path      = caminho_temp_seg,
+  overwrite = TRUE
+)
 
-df_seguranca_long <- readxl::read_excel(caminho_temp_seg) %>%
+# Busca defensiva caso a aba esteja com ou sem acento ("Municípios" / "Municipios")
+abas_disponiveis <- readxl::excel_sheets(caminho_temp_seg)
+aba_alvo <- intersect(c("Municípios", "Municipios"), abas_disponiveis)[1]
+
+if (is.na(aba_alvo)) {
+  stop(paste("Aba não encontrada. Abas disponíveis:", paste(abas_disponiveis, collapse = ", ")))
+}
+
+df_seguranca_long <- readxl::read_excel(
+  path  = caminho_temp_seg,
+  sheet = aba_alvo
+) %>%
   janitor::clean_names() %>%
   pivot_longer(
-    cols = c(mvi, cvp, feminicidio, rfv, tent_mvi, vcm_ameaca, vcm_lesao, vcm_vs),
+    cols = c(mvi, cvp, feminicidio, rfv, tent_mvi, vcm_ameaca, vcm_lesao, vcm_vs, tx_mvi,tx_cvp),
     names_to = "nm_indicador",
     values_to = "indicador"
   ) %>%
@@ -306,7 +332,9 @@ df_seguranca_long <- readxl::read_excel(caminho_temp_seg) %>%
       nm_indicador == "tent_mvi"    ~ "Tentativa de MVI",
       nm_indicador == "vcm_ameaca"  ~ "Violência contra a Mulher - Ameaças",
       nm_indicador == "vcm_lesao"   ~ "Violência contra a Mulher - Lesões",
-      nm_indicador == "vcm_vs"      ~ "Violência contra a Mulher - Sexual"
+      nm_indicador == "vcm_vs"      ~ "Violência contra a Mulher - Sexual",
+      nm_indicador == "tx_mvi"      ~ "Taxa de Mortes Violentas Intencionais",
+      nm_indicador == "tx_cvp"      ~ "Taxa de Crimes Violentos Contra o Patrimônio"
     ),
     ano = as.numeric(ano),
     cod_municipio = as.character(codibge),
@@ -553,15 +581,11 @@ df_cad_pessoas_long <- df_cad_pessoas %>%
   ) %>%
   select(cod_municipio, nm_municipio = unidade_territorial, ano, nm_indicador, indicador, mes_referencia)
 
-df_cad_pessoas_long %>% View()
-
 df_vulnerabilidade_long <- bind_rows(
   df_agua_long        %>% mutate(mes_referencia = format(mes_referencia, "%m/%Y")), # ou as.character(mes_referencia)
   df_esgoto_long      %>% mutate(mes_referencia = format(mes_referencia, "%m/%Y")), # ajuste conforme o tipo dele
   df_cad_pessoas_long %>% mutate(mes_referencia = as.character(mes_referencia))
 )
-
-df_vulnerabilidade_long %>% View()
 
 url_urb <- "https://docs.google.com/spreadsheets/d/1eoH5dTmx5xipoV_plL7jIPB5yvQNHx1rOqIk3_UZM9o/edit?gid=0#gid=0"
 caminho_temp_urb <- tempfile(fileext = ".xlsx")
@@ -752,8 +776,193 @@ if (file.exists(caminho_anatel)) {
   df_anatel_long <- tibble()
 }
 
+## 5.15 Agropecuária: PAM, PPM e Crédito Rural (SICOR) ----
+caminho_pam     <- file.path(dir_parquet_out, "pam_agricultura.parquet")
+caminho_ppm_pec <- file.path(dir_parquet_out, "ppm_pecuaria.parquet")
+caminho_ppm_aqu <- file.path(dir_parquet_out, "ppm_aquicultura.parquet")
+caminho_sicor   <- file.path(dir_parquet_out, "credito_rural_sicor.parquet")
+
+lista_agro_dfs <- list()
+
+# A. Produção Agrícola Municipal (PAM)
+if (file.exists(caminho_pam)) {
+  df_pam_proc <- arrow::read_parquet(caminho_pam) %>%
+    filter(!is.na(ibge7), str_starts(as.character(ibge7), "26")) %>%
+    mutate(
+      cod_municipio  = as.character(ibge7),
+      nm_municipio   = as.character(unidade_geografica),
+      ano            = as.numeric(ano),
+      val_prod_reais = as.numeric(valor_producao_reais),
+      area_colh      = as.numeric(area_colhida_ha),
+      area_plan      = as.numeric(area_plantada_ha),
+      rend_ha        = ifelse(
+        !is.na(rendimento_economico_ha) & rendimento_economico_ha > 0,
+        as.numeric(rendimento_economico_ha),
+        ifelse(!is.na(area_colh) & area_colh > 0, val_prod_reais / area_colh, NA_real_)
+      )
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, val_prod_reais, area_colh, area_plan, rend_ha) %>%
+    pivot_longer(
+      cols = c(val_prod_reais, area_colh, area_plan, rend_ha),
+      names_to = "ind_raw",
+      values_to = "indicador"
+    ) %>%
+    mutate(
+      nm_indicador = case_when(
+        ind_raw == "val_prod_reais" ~ "Valor da Produção Agrícola (R$)",
+        ind_raw == "area_colh"      ~ "Área Agrícola Colhida (ha)",
+        ind_raw == "area_plan"      ~ "Área Agrícola Plantada (ha)",
+        ind_raw == "rend_ha"        ~ "Rendimento Econômico Agrícola (R$/ha)"
+      ),
+      indicador      = as.character(round(indicador, 2)),
+      mes_referencia = NA_character_
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  lista_agro_dfs[["pam"]] <- df_pam_proc
+  cli_alert_success("PAM (Lavouras) processada.")
+} else {
+  cli_alert_warning("Arquivo PAM não encontrado: {.path {caminho_pam}}")
+}
+
+# B. Pecuária Municipal (PPM - Efetivo de Rebanhos e Origem Animal)
+if (file.exists(caminho_ppm_pec)) {
+  df_ppm_pec_proc <- arrow::read_parquet(caminho_ppm_pec) %>%
+    filter(!is.na(ibge7), str_starts(as.character(ibge7), "26")) %>%
+    mutate(
+      cod_municipio = as.character(ibge7),
+      nm_municipio  = as.character(unidade_geografica),
+      ano           = as.numeric(ano)
+    ) %>%
+    group_by(cod_municipio, nm_municipio, ano) %>%
+    summarise(
+      ppm_rebanho_total = sum(as.numeric(quantidade[str_detect(categoria_agro, "Rebanho")]), na.rm = TRUE),
+      ppm_valor_origem  = sum(as.numeric(valor_reais[str_detect(categoria_agro, "Origem")]), na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    pivot_longer(
+      cols = c(ppm_rebanho_total, ppm_valor_origem),
+      names_to = "ind_raw",
+      values_to = "indicador"
+    ) %>%
+    mutate(
+      nm_indicador = case_when(
+        ind_raw == "ppm_efetivo_rebanho" ~ "Efetivo Total dos Rebanhos (Cabeças)",
+        ind_raw == "ppm_valor_origem"  ~ "Valor da Produção de Origem Animal (R$)"
+      ),
+      indicador      = as.character(round(indicador, 2)),
+      mes_referencia = NA_character_
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  lista_agro_dfs[["ppm_pec"]] <- df_ppm_pec_proc
+  cli_alert_success("PPM (Pecuária) processada.")
+} else {
+  cli_alert_warning("Arquivo PPM Pecuária não encontrado: {.path {caminho_ppm_pec}}")
+}
+
+# C. Aquicultura Municipal (PPM)
+if (file.exists(caminho_ppm_aqu)) {
+  df_ppm_aqu_proc <- arrow::read_parquet(caminho_ppm_aqu) %>%
+    filter(!is.na(ibge7), str_starts(as.character(ibge7), "26")) %>%
+    mutate(
+      cod_municipio = as.character(ibge7),
+      nm_municipio  = as.character(unidade_geografica),
+      ano           = as.numeric(ano)
+    ) %>%
+    group_by(cod_municipio, nm_municipio, ano) %>%
+    summarise(
+      aqui_qtd_kg = sum(as.numeric(quantidade_produzida), na.rm = TRUE),
+      aqui_valor  = sum(as.numeric(valor_producao_reais), na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    pivot_longer(
+      cols = c(aqui_qtd_kg, aqui_valor),
+      names_to = "ind_raw",
+      values_to = "indicador"
+    ) %>%
+    mutate(
+      nm_indicador = case_when(
+        ind_raw == "aqui_qtd_kg" ~ "Produção da Aquicultura (kg)",
+        ind_raw == "ppm_aquicultura_valor"  ~ "Valor da Produção da Aquicultura (R$)"
+      ),
+      indicador      = as.character(round(indicador, 2)),
+      mes_referencia = NA_character_
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  lista_agro_dfs[["ppm_aqu"]] <- df_ppm_aqu_proc
+  cli_alert_success("PPM (Aquicultura) processada.")
+} else {
+  cli_alert_warning("Arquivo PPM Aquicultura não encontrado: {.path {caminho_ppm_aqu}}")
+}
+
+# D. Crédito Rural (SICOR / Bacen)
+if (file.exists(caminho_sicor)) {
+  df_sicor_proc <- arrow::read_parquet(caminho_sicor) %>%
+    filter(!is.na(ibge7), str_starts(as.character(ibge7), "26")) %>%
+    mutate(
+      cod_municipio  = as.character(ibge7),
+      nm_municipio   = str_to_title(as.character(municipio)),
+      ano            = as.numeric(ano),
+      cred_valor     = as.numeric(valor_total_financiado),
+      cred_contratos = as.numeric(qtd_operacoes),
+      cred_custeio   = as.numeric(valor_custeio),
+      cred_invest    = as.numeric(valor_investimento),
+      cred_comerc   = as.numeric(valor_comercializacao),
+      cred_indust    = as.numeric(valor_industrializacao)
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, cred_valor, cred_contratos, cred_custeio, cred_invest) %>%
+    pivot_longer(
+      cols = c(cred_valor, cred_contratos, cred_custeio, cred_invest),
+      names_to = "ind_raw",
+      values_to = "indicador"
+    ) %>%
+    mutate(
+      nm_indicador = case_when(
+        ind_raw == "cred_valor"     ~ "Crédito Rural Total - SICOR (R$)",
+        ind_raw == "cred_contratos" ~ "Contratos de Crédito Rural - SICOR (Qtd.)",
+        ind_raw == "cred_custeio"   ~ "Crédito Rural - Custeio (R$)",
+        ind_raw == "cred_invest"    ~ "Crédito Rural - Investimento (R$)",
+        ind_raw == "cred_comerc"    ~ "Crédito Rural - Comercialização (R$)",
+        ind_raw == "cred_indust"    ~ "Crédito Rural - Industrialização (R$)"
+        ),
+      indicador      = as.character(round(indicador, 2)),
+      mes_referencia = NA_character_
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  lista_agro_dfs[["sicor"]] <- df_sicor_proc
+  cli_alert_success("Crédito Rural (SICOR) processado.")
+} else {
+  cli_alert_warning("Arquivo SICOR não encontrado: {.path {caminho_sicor}}")
+}
+
+df_agro_long <- bind_rows(lista_agro_dfs)
+
+## 5.16 Caracterização Municipal (TSE 2024, Censo 2022, Gini e Aniversários) ----
+caminho_carac_tse <- file.path(dir_parquet_out, "df_caracterizacao_ibge_tse.parquet")
+
+if (file.exists(caminho_carac_tse)) {
+  df_carac_ibge_tse_long <- arrow::read_parquet(caminho_carac_tse) %>%
+    mutate(
+      cod_municipio  = as.character(cod_municipio),
+      nm_municipio   = as.character(nm_municipio),
+      ano            = as.numeric(ano),
+      nm_indicador   = as.character(nm_indicador),
+      indicador      = as.character(indicador),
+      mes_referencia = as.character(mes_referencia)
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  cli_alert_success("Caracterização Municipal (TSE/IBGE/Gini) processada ({nrow(df_carac_ibge_tse_long)} registros).")
+} else {
+  cli_alert_warning("Arquivo de Caracterização IBGE/TSE não encontrado: {.path {caminho_carac_tse}}")
+  df_carac_ibge_tse_long <- tibble()
+}
+
 # ------------------------------------------------------------------------------
-# 6. EMPILHAMENTO E ENRIQUECIMENTO METADADOS
+## 6. EMPILHAMENTO E ENRIQUECIMENTO METADADOS
 # ------------------------------------------------------------------------------
 df_indicadores_empilhados <- bind_rows(
   df_idhm_long, 
@@ -772,22 +981,37 @@ df_indicadores_empilhados <- bind_rows(
   df_rais_long,
   df_cresc_hightec_long,
   df_comex_long,
-  df_anatel_long
+  df_anatel_long,
+  df_agro_long,
+  df_carac_ibge_tse_long
 ) %>%
+  mutate(
+    # Limpa espaços/pontos e garante sempre os 6 primeiros dígitos
+    cod_municipio = substr(str_remove_all(str_trim(as.character(cod_municipio)), "\\D"), 1, 6)
+  ) %>%
   left_join(
     lista_de_indicadores %>% distinct(nm_indicador, .keep_all = TRUE),
     by = "nm_indicador"
   ) %>%
   filter(!is.na(indicador)) %>%
   mutate(
-    nm_municipio = str_remove(nm_municipio, " \\(PE\\)| - [A-Z]{2}$"),
+    # Converte para numérico silenciosamente apenas para cálculos condicionais
+    val_num = suppressWarnings(as.numeric(indicador)),
     indicador = case_when(
-      tipo == "percentual" & suppressWarnings(as.numeric(indicador)) > 0 & suppressWarnings(as.numeric(indicador)) <= 1 ~ as.character(as.numeric(indicador) * 100),
-      sigla_indicador %in% c("pib_pct", "pct_agua_rede", "pct_esgoto_rede") ~ as.character(round(as.numeric(indicador), 2)),
+      tipo == "percentual" & !is.na(val_num) & val_num > 0 & val_num <= 1 ~ as.character(val_num * 100),
+      sigla_indicador %in% c("pib_pct", "pct_agua_rede", "pct_esgoto_rede") & !is.na(val_num) ~ as.character(round(val_num, 2)),
       TRUE ~ indicador
     )
   ) %>%
+  select(-val_num) %>%
+  left_join(
+    df_rd_pe %>%
+      mutate(cod_municipio = substr(str_remove_all(str_trim(as.character(cod_municipio)), "\\D"), 1, 6)) %>%
+      distinct(cod_municipio, .keep_all = TRUE),
+    by = "cod_municipio"
+  ) %>%
   select(
+    rd,
     cod_municipio,
     nm_municipio,
     ano,
@@ -802,7 +1026,7 @@ df_indicadores_empilhados <- bind_rows(
     fonte,
     hiperlink,
     everything()
-  )
+  ) 
 
 cli_alert_success("Indicadores consolidados: {nrow(df_indicadores_empilhados)} registros totais.")
 
@@ -947,8 +1171,6 @@ jsonlite::write_json(
 
 cli_alert_success("Metadados JSON dos municípios salvos em {.path {caminho_json_mun}}.")
 
-# 
-# 
 # # Exportação para Google Sheets ----
 # cli::cli_alert_info("Iniciando exportação para o Google Sheets...")
 # 
