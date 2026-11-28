@@ -53,8 +53,14 @@ def simplify_ring(ring, tolerance=0.0015):
 # ==============================================================================
 
 INPUT_DIR = r"C:\dados\dados brutos\aurora\apac"
-OUTPUT_DIR = r"C:\Users\hugo.vasconcelos\Documents\projetos\aurora\aurora_municipios\www\data"
+OUTPUT_DIR = r"C:\dados\aurora"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+GEOJSON_DIR = os.path.join(OUTPUT_DIR, "geojson")
+JSON_DIR = os.path.join(OUTPUT_DIR, "json")
+
+os.makedirs(GEOJSON_DIR, exist_ok=True)
+os.makedirs(JSON_DIR, exist_ok=True)
 
 PATH_RES_EVENTS = os.path.join(INPUT_DIR, "Reservatório_monitorado_sirh_views_sde_view_reservatorio_monitorado_gov_dash6_Events.json")
 PATH_BACIAS = os.path.join(INPUT_DIR, "Bacia_hidrográfica.json")
@@ -201,12 +207,12 @@ geojson_reservatorios = {
     "features": reservatorios_features
 }
 
-path_geo_res = os.path.join(OUTPUT_DIR, "apac_reservatorios.geojson")
+path_geo_res = os.path.join(GEOJSON_DIR, "apac_reservatorios.geojson")
 with open(path_geo_res, "w", encoding="utf-8") as f:
     json.dump(geojson_reservatorios, f, ensure_ascii=False)
 print(f"Salvo: {path_geo_res} ({len(reservatorios_features)} reservatórios, {os.path.getsize(path_geo_res)/1024:.1f} KB)")
 
-path_json_res = os.path.join(OUTPUT_DIR, "apac_reservatorios.json")
+path_json_res = os.path.join(JSON_DIR, "apac_reservatorios.json")
 with open(path_json_res, "w", encoding="utf-8") as f:
     json.dump(reservatorios_lista, f, ensure_ascii=False, indent=2)
 print(f"Salvo: {path_json_res} ({os.path.getsize(path_json_res)/1024:.1f} KB)")
@@ -311,12 +317,12 @@ geojson_bacias = {
     "features": bacias_features
 }
 
-path_geo_bacias = os.path.join(OUTPUT_DIR, "apac_bacias_hidrograficas.geojson")
+path_geo_bacias = os.path.join(GEOJSON_DIR, "apac_bacias_hidrograficas.geojson")
 with open(path_geo_bacias, "w", encoding="utf-8") as f:
     json.dump(geojson_bacias, f, ensure_ascii=False)
 print(f"Salvo: {path_geo_bacias} ({len(bacias_features)} bacias, {os.path.getsize(path_geo_bacias)/1024:.1f} KB)")
 
-path_json_bacias = os.path.join(OUTPUT_DIR, "apac_bacias_resumo.json")
+path_json_bacias = os.path.join(JSON_DIR, "apac_bacias_resumo.json")
 with open(path_json_bacias, "w", encoding="utf-8") as f:
     json.dump(bacias_lista, f, ensure_ascii=False, indent=2)
 print(f"Salvo: {path_json_bacias} ({os.path.getsize(path_json_bacias)/1024:.1f} KB)")
@@ -338,7 +344,7 @@ resumo_geral = {
     "municipios_atendidos": len(set(r["nome_municipio"] for r in reservatorios_lista if r["nome_municipio"]))
 }
 
-path_resumo = os.path.join(OUTPUT_DIR, "apac_resumo_estadual.json")
+path_resumo = os.path.join(JSON_DIR, "apac_resumo_estadual.json")
 with open(path_resumo, "w", encoding="utf-8") as f:
     json.dump(resumo_geral, f, ensure_ascii=False, indent=2)
 print(f"Salvo: {path_resumo} ({resumo_geral})")
