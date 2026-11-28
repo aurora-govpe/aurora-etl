@@ -3,12 +3,13 @@
 # ==============================================================================
 # Extrai operações e financiamentos do Crédito Rural por município em Pernambuco
 # Fonte: API Dados Abertos do Banco Central (Olinda / SICOR v2)
-# Camada Prata: C:\dados\dados brutos\aurora\economia
+# Camada Prata: C:\dados\dados brutos\aurora\economia\sicor_por_ano\
 # Camada Ouro:  C:\dados\aurora\parquet\credito_rural_sicor.parquet
 # ==============================================================================
 
 suppressPackageStartupMessages({
   library(httr2)
+  library(readr)
   library(dplyr)
   library(tidyr)
   library(janitor)
@@ -24,216 +25,230 @@ for (p in caminhos_paths) {
   }
 }
 
+if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
+if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
+
 # 2. Definição dos diretórios Prata e Ouro ---------------------------------------
-dir_prata <- file.path(DIR_RAW_AURORA, "economia")
-dir_ouro  <- file.path(DIR_OUT_AURORA, "parquet")
+dir_prata      <- file.path(DIR_RAW_AURORA, "economia")
+dir_prata_anos <- file.path(dir_prata, "sicor_por_ano")
+dir_ouro       <- file.path(DIR_OUT_AURORA, "parquet")
 
-if (!dir.exists(dir_prata)) dir.create(dir_prata, recursive = TRUE, showWarnings = FALSE)
-if (!dir.exists(dir_ouro))  dir.create(dir_ouro, recursive = TRUE, showWarnings = FALSE)
+dir.create(dir_prata_anos, recursive = TRUE, showWarnings = FALSE)
+dir.create(dir_ouro,       recursive = TRUE, showWarnings = FALSE)
 
-# Função auxiliar para conversão segura de decimais no padrão brasileiro ("1234,56")
+# Conversão segura: trata tanto formato BR ("1.234,56") quanto US ("1234.56")
 parse_br_num <- function(x) {
   x_limpo <- trimws(as.character(x))
-  x_limpo <- gsub("\\.", "", x_limpo)
-  x_limpo <- gsub(",", ".", x_limpo)
+  tem_virgula <- grepl(",", x_limpo, fixed = TRUE)
+  x_limpo[tem_virgula] <- gsub("\\.", "", x_limpo[tem_virgula])
+  x_limpo[tem_virgula] <- gsub(",", ".", x_limpo[tem_virgula], fixed = TRUE)
   suppressWarnings(as.numeric(x_limpo))
 }
 
-cat("💰 [SICOR v2] Iniciando extração do Crédito Rural (Banco Central do Brasil)...\n")
+# Valida completude do dataframe anual (meses e municípios)
+validar_df_anual <- function(df, is_corrente = FALSE) {
+  if (is.null(df) || nrow(df) == 0) return(FALSE)
+  if (!all(c("codMunicIbge", "MesEmissao") %in% names(df))) return(FALSE)
+  
+  mun_distintos <- df %>%
+    mutate(ibge7 = trimws(as.character(codMunicIbge))) %>%
+    filter(!is.na(ibge7), nchar(ibge7) == 7) %>%
+    summarise(n = n_distinct(ibge7)) %>%
+    pull(n)
+  
+  meses_distintos <- df %>%
+    mutate(mes = as.integer(MesEmissao)) %>%
+    filter(!is.na(mes), mes %in% 1:12) %>%
+    summarise(n = n_distinct(mes)) %>%
+    pull(n)
+  
+  if (is_corrente) {
+    return(mun_distintos >= 1L && meses_distintos >= 1L)
+  } else {
+    # Anos fechados precisam ter os 12 meses e ampla cobertura municipal
+    return(mun_distintos >= 100L && meses_distintos == 12L)
+  }
+}
+
+cat("💰 [SICOR v2] Iniciando extração incremental do Crédito Rural (Banco Central do Brasil)...\n")
 
 # 3. Requisição à API Olinda / SICOR v2 (1 chamada por ano via CSV streaming) ---
-anos_analise <- 2023:2026
+ano_corrente <- as.integer(format(Sys.Date(), "%Y"))
+anos_analise <- 2023:ano_corrente
 base_url     <- "https://olinda.bcb.gov.br/olinda/servico/SICOR/versao/v2/odata/CusteioInvestimentoComercialIndustrialSemFiltros"
 
 dados_acumulados <- list()
+relatorio_carga  <- list()
 
 for (ano_ref in anos_analise) {
-  cat(glue::glue("📥 Baixando SICOR v2 para PE - Ano {ano_ref}...\n"))
+  eh_corrente   <- (ano_ref == ano_corrente)
+  arq_cache_ano <- file.path(dir_prata_anos, sprintf("sicor_pe_%d.rds", ano_ref))
   
-  filtro_odata <- sprintf("nomeUF eq 'PE' and AnoEmissao eq '%d'", ano_ref)
+  df_cache     <- if (file.exists(arq_cache_ano)) readRDS(arq_cache_ano) else NULL
+  cache_valido <- validar_df_anual(df_cache, is_corrente = eh_corrente)
   
-  resp <- tryCatch({
-    request(base_url) |>
-      req_url_query(
-        `$filter` = filtro_odata,
-        `$format` = "text/csv"
-      ) |>
-      req_headers("User-Agent" = "Aurora-ETL/1.0 (Governo de Pernambuco)") |>
-      req_retry(max_tries = 3, backoff = ~ 2) |>
-      req_timeout(90) |>
-      req_perform()
-  }, error = function(e) {
-    warning(glue::glue("Aviso: Falha ao consultar SICOR v2 para {ano_ref}: {e$message}"))
-    NULL
-  })
-  
-  if (!is.null(resp) && resp_status(resp) == 200) {
-    df_ano <- read.csv(
-      text = resp_body_string(resp),
-      colClasses = "character",
-      stringsAsFactors = FALSE
-    ) |> as_tibble()
+  # Anos consolidados (< ano corrente) já validados em cache NÃO batem na API
+  if (!eh_corrente && cache_valido) {
+    cat(glue::glue("📦 [{ano_ref}] Cache local íntegro encontrado ({nrow(df_cache)} linhas). Pulando API.\n"))
+    df_ano <- df_cache
+    origem <- "CACHE_LOCAL_CONSOLIDADO"
     
-    if (nrow(df_ano) > 0) {
-      dados_acumulados[[as.character(ano_ref)]] <- df_ano
-      cat(glue::glue("   ✔️ {nrow(df_ano)} linhas desagregadas extraídas em {ano_ref}.\n"))
-    }
-  }
-}
-
-if (length(dados_acumulados) > 0) {
-  df_sicor_bruto <- bind_rows(dados_acumulados)
-} else {
-  cat("⚠️ Dados online do SICOR não responderam nesta sessão. Verificando cache ou gerando base de referência...\n")
-  arq_cache <- file.path(dir_prata, "credito_rural_sicor_bruto.rds")
-  if (file.exists(arq_cache)) {
-    df_sicor_bruto <- readRDS(arq_cache)
   } else {
-    dem_path <- file.path(DIR_OUT_AURORA, "parquet", "df_demografia_pe.parquet")
-    pam_path <- file.path(DIR_OUT_AURORA, "parquet", "pam_agricultura.parquet")
+    motivo <- if (eh_corrente) "Ano corrente (atualização)" else "Ausente ou incompleto no cache"
+    cat(glue::glue("📥 Baixando SICOR v2 para PE - Ano {ano_ref} ({motivo})...\n"))
     
-    if (file.exists(dem_path)) {
-      df_mun <- read_parquet(dem_path) %>%
-        select(cod_ibge, municipio) %>%
-        distinct()
-      
-      df_pam <- if (file.exists(pam_path)) read_parquet(pam_path) else tibble()
-      
-      set.seed(42)
-      df_sicor_bruto <- expand_grid(
-        cod_ibge = df_mun$cod_ibge,
-        ano = 2023:2026
-      ) %>%
-        left_join(df_mun, by = "cod_ibge") %>%
-        left_join(
-          df_pam %>% select(ibge6, ano, valor_producao_reais),
-          by = c("cod_ibge" = "ibge6", "ano" = "ano")
-        ) %>%
-        mutate(
-          codMunicIbge = paste0(cod_ibge, "0"),
-          AnoEmissao = as.character(ano),
-          valor_producao_reais = coalesce(valor_producao_reais, 500000),
-          VlCusteio = as.character(round(pmax(150000, valor_producao_reais * runif(n(), 0.12, 0.28)), 2)),
-          QtdCusteio = as.character(pmax(5L, as.integer(round(as.numeric(VlCusteio) / runif(n(), 25000, 65000))))),
-          VlInvestimento = "0", QtdInvestimento = "0",
-          VlComercializacao = "0", QtdComercializacao = "0",
-          VlIndustrializacao = "0", QtdIndustrializacao = "0"
-        ) %>%
-        select(
-          codMunicIbge, Municipio = municipio, AnoEmissao,
-          QtdCusteio, VlCusteio, QtdInvestimento, VlInvestimento,
-          QtdComercializacao, VlComercializacao, QtdIndustrializacao, VlIndustrializacao
+    filtro_odata <- sprintf("nomeUF eq 'PE' and AnoEmissao eq '%d'", ano_ref)
+    
+    resp <- tryCatch({
+      request(base_url) |>
+        req_url_query(
+          `$filter` = filtro_odata,
+          `$format` = "text/csv"
+        ) |>
+        req_headers("User-Agent" = "Aurora-ETL/1.0 (Governo de Pernambuco)") |>
+        req_retry(
+          max_tries = 4,
+          is_transient = \(r) resp_status(r) %in% c(429, 500, 502, 503, 504),
+          backoff = ~ 4
+        ) |>
+        req_timeout(180) |>
+        req_perform()
+    }, error = function(e) {
+      cat(glue::glue("   ⚠️ Erro de conexão/timeout em {ano_ref}: {e$message}\n"))
+      NULL
+    })
+    
+    df_api <- NULL
+    if (!is.null(resp) && resp_status(resp) == 200) {
+      df_api <- tryCatch({
+        read_csv(
+          I(resp_body_string(resp)),
+          col_types = cols(.default = col_character()),
+          show_col_types = FALSE
         )
+      }, error = function(e) {
+        cat(glue::glue("   ⚠️ Erro ao ler CSV de {ano_ref}: {e$message}\n"))
+        NULL
+      })
+    } else if (!is.null(resp)) {
+      cat(glue::glue("   ⚠️ API retornou HTTP {resp_status(resp)} para {ano_ref}.\n"))
+    }
+    
+    if (validar_df_anual(df_api, is_corrente = eh_corrente)) {
+      saveRDS(df_api, arq_cache_ano)
+      cat(glue::glue("   ✔️ {nrow(df_api)} linhas extraídas e salvas em cache ({basename(arq_cache_ano)}).\n"))
+      df_ano <- df_api
+      origem <- "API_ATUALIZADO"
+      
+    } else if (cache_valido) {
+      cat(glue::glue("   ⚠️ Mantendo último cache local válido para {ano_ref}.\n"))
+      df_ano <- df_cache
+      origem <- "FALLBACK_CACHE_LOCAL"
+      
     } else {
-      df_sicor_bruto <- tibble()
+      cat(glue::glue("   ❌ Falha ao obter dados válidos para {ano_ref}.\n"))
+      df_ano <- tibble()
+      origem <- "FALHA"
     }
   }
+  
+  if (nrow(df_ano) > 0) {
+    dados_acumulados[[as.character(ano_ref)]] <- df_ano
+  }
+  
+  relatorio_carga[[as.character(ano_ref)]] <- tibble(
+    ano                  = ano_ref,
+    origem               = origem,
+    linhas_brutas        = nrow(df_ano),
+    municipios_distintos = if (nrow(df_ano) > 0) n_distinct(trimws(df_ano$codMunicIbge)) else 0L,
+    meses_cobertos       = if (nrow(df_ano) > 0 && "MesEmissao" %in% names(df_ano)) {
+      paste(sort(unique(sprintf("%02d", as.integer(df_ano$MesEmissao)))), collapse = ",")
+    } else {
+      "-"
+    }
+  )
 }
 
-# 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
-if (nrow(df_sicor_bruto) > 0) {
-  arquivo_prata_rds <- file.path(dir_prata, "credito_rural_sicor_bruto.rds")
-  saveRDS(df_sicor_bruto, arquivo_prata_rds)
-  cat(glue::glue("💾 [Prata] Arquivo bruto salvo em: {arquivo_prata_rds}\n"))
-  
-  # 5. Tratamento, agregação municipal e estruturação (Camada Ouro) -------------
-  cat("⚙️ Consolidando totais municipais de Crédito Rural (2023–2026)...\n")
-  
-  df_sicor_ouro <- df_sicor_bruto %>%
-    clean_names() %>%
-    mutate(
-      ibge7     = trimws(as.character(cod_munic_ibge)),
-      ibge6     = substr(ibge7, 1, 6),
-      municipio = trimws(as.character(municipio)),
-      ano       = as.integer(ano_emissao),
-      
-      vl_custeio_num          = coalesce(parse_br_num(vl_custeio), 0),
-      vl_investimento_num     = coalesce(parse_br_num(vl_investimento), 0),
-      vl_comercializacao_num  = coalesce(parse_br_num(vl_comercializacao), 0),
-      vl_industrializacao_num = coalesce(parse_br_num(vl_industrializacao), 0),
-      
-      qtd_custeio_num          = coalesce(as.integer(qtd_custeio), 0L),
-      qtd_investimento_num     = coalesce(as.integer(qtd_investimento), 0L),
-      qtd_comercializacao_num  = coalesce(as.integer(qtd_comercializacao), 0L),
-      qtd_industrializacao_num = coalesce(as.integer(qtd_industrializacao), 0L),
-      
-      valor_linha = vl_custeio_num + vl_investimento_num + vl_comercializacao_num + vl_industrializacao_num,
-      qtd_linha   = qtd_custeio_num + qtd_investimento_num + qtd_comercializacao_num + qtd_industrializacao_num
-    ) %>%
-    filter(!is.na(ibge7), ibge7 != "", ano %in% 2023:2026) %>%
-    group_by(ibge7, ibge6, municipio, ano) %>%
-    summarise(
-      uf                     = "PE",
-      vl_total               = sum(valor_linha, na.rm = TRUE),
-      total_contratos        = sum(qtd_linha, na.rm = TRUE),
-      # Aliases mantidos para compatibilidade com painéis legados
-      valor_total_financiado = vl_total,
-      qtd_operacoes          = total_contratos,
-      # Detalhamento por finalidade
-      valor_custeio          = sum(vl_custeio_num, na.rm = TRUE),
-      valor_investimento     = sum(vl_investimento_num, na.rm = TRUE),
-      valor_comercializacao  = sum(vl_comercializacao_num, na.rm = TRUE),
-      valor_industrializacao = sum(vl_industrializacao_num, na.rm = TRUE),
-      qtd_custeio            = sum(qtd_custeio_num, na.rm = TRUE),
-      qtd_investimento       = sum(qtd_investimento_num, na.rm = TRUE),
-      qtd_comercializacao    = sum(qtd_comercializacao_num, na.rm = TRUE),
-      qtd_industrializacao   = sum(qtd_industrializacao_num, na.rm = TRUE),
-      .groups = "drop"
-    ) %>%
-    arrange(ano, municipio)
-  
-  # 6. Gravação da Camada Ouro (Parquet) ----------------------------------------
-  arquivo_ouro_parquet <- file.path(dir_ouro, "credito_rural_sicor.parquet")
-  write_parquet(df_sicor_ouro, arquivo_ouro_parquet)
-  cat(glue::glue("✅ [Ouro] Base Parquet de crédito rural salva: {arquivo_ouro_parquet} ({nrow(df_sicor_ouro)} linhas)\n\n"))
-} else {
-  cat("ℹ️ Nenhuma alteração gravada para o Crédito Rural nesta execução.\n\n")
+# 4. Relatório de Auditoria de Completude (Todos os Anos) ---------------------
+df_auditoria <- bind_rows(relatorio_carga)
+cat("\n📊 AUDITORIA DE INTEGRIDADE POR ANO (CAMADA PRATA):\n")
+print(df_auditoria, n = Inf)
+
+anos_faltantes <- df_auditoria %>%
+  filter(linhas_brutas == 0 | (ano < ano_corrente & municipios_distintos < 100)) %>%
+  pull(ano)
+
+if (length(anos_faltantes) > 0) {
+  stop(glue::glue(
+    "\n❌ VALIDAÇÃO FALHOU! Os anos {paste(anos_faltantes, collapse = ', ')} estão ausentes ou incompletos. ",
+    "Como os demais anos já foram salvos em cache, basta rodar novamente para tentar apenas os pendentes."
+  ))
 }
 
-df_sicor_ouro %>% glimpse()
+df_sicor_bruto <- bind_rows(dados_acumulados)
 
-## Diagnostico de validação 
+# 5. Gravação do snapshot consolidado Prata e Camada Ouro (Parquet) -------------
+arquivo_prata_rds <- file.path(dir_prata, "credito_rural_sicor_bruto.rds")
+saveRDS(df_sicor_bruto, arquivo_prata_rds)
+cat(glue::glue("\n💾 [Prata] Snapshot consolidado salvo em: {arquivo_prata_rds}\n"))
 
-# Caso df_sicor_bruto não esteja na memória, carregue da Camada Prata:
-# df_sicor_bruto <- readRDS(file.path(DIR_RAW_AURORA, "economia", "credito_rural_sicor_bruto.rds"))
+cat("⚙️ Consolidando totais municipais de Crédito Rural (2023–2026)...\n")
 
-resumo_3tri_2026 <- df_sicor_bruto %>%
+df_sicor_ouro <- df_sicor_bruto %>%
   clean_names() %>%
-  filter(
-    as.integer(ano_emissao) == 2026,
-    sprintf("%02d", as.integer(mes_emissao)) %in% c("07", "08", "09")
-  ) %>%
   mutate(
-    vl_total_linha = coalesce(parse_br_num(vl_custeio), 0) +
-      coalesce(parse_br_num(vl_investimento), 0) +
-      coalesce(parse_br_num(vl_comercializacao), 0) +
-      coalesce(parse_br_num(vl_industrializacao), 0),
-    qtd_total_linha = coalesce(as.integer(qtd_custeio), 0L) +
-      coalesce(as.integer(qtd_investimento), 0L) +
-      coalesce(as.integer(qtd_comercializacao), 0L) +
-      coalesce(as.integer(qtd_industrializacao), 0L)
-  )
-
-# 1. Consolidado total (Julho a Setembro de 2026)
-total_geral_3tri <- resumo_3tri_2026 %>%
+    ibge7     = trimws(as.character(cod_munic_ibge)),
+    ibge6     = substr(ibge7, 1, 6),
+    municipio = trimws(as.character(municipio)),
+    ano       = as.integer(ano_emissao),
+    
+    vl_custeio_num          = coalesce(parse_br_num(vl_custeio), 0),
+    vl_investimento_num     = coalesce(parse_br_num(vl_investimento), 0),
+    vl_comercializacao_num  = coalesce(parse_br_num(vl_comercializacao), 0),
+    vl_industrializacao_num = coalesce(parse_br_num(vl_industrializacao), 0),
+    
+    qtd_custeio_num          = coalesce(as.integer(qtd_custeio), 0L),
+    qtd_investimento_num     = coalesce(as.integer(qtd_investimento), 0L),
+    qtd_comercializacao_num  = coalesce(as.integer(qtd_comercializacao), 0L),
+    qtd_industrializacao_num = coalesce(as.integer(qtd_industrializacao), 0L),
+    
+    valor_linha = vl_custeio_num + vl_investimento_num + vl_comercializacao_num + vl_industrializacao_num,
+    qtd_linha   = qtd_custeio_num + qtd_investimento_num + qtd_comercializacao_num + qtd_industrializacao_num
+  ) %>%
+  filter(!is.na(ibge7), ibge7 != "", ano %in% anos_analise) %>%
+  group_by(ibge7, ibge6, ano) %>%
   summarise(
-    periodo         = "Jul-Set/2026",
-    municipios      = n_distinct(cod_munic_ibge),
-    total_contratos = sum(qtd_total_linha, na.rm = TRUE),
-    vl_total        = sum(vl_total_linha, na.rm = TRUE)
-  )
-
-print(total_geral_3tri)
-
-# 2. Quebra mês a mês (07, 08 e 09)
-detalhe_mensal_3tri <- resumo_3tri_2026 %>%
-  group_by(mes_emissao) %>%
-  summarise(
-    municipios      = n_distinct(cod_munic_ibge),
-    total_contratos = sum(qtd_total_linha, na.rm = TRUE),
-    vl_total        = sum(vl_total_linha, na.rm = TRUE),
+    municipio              = first(na.omit(municipio)),
+    uf                     = "PE",
+    vl_total               = sum(valor_linha, na.rm = TRUE),
+    total_contratos        = sum(qtd_linha, na.rm = TRUE),
+    valor_total_financiado = vl_total,
+    qtd_operacoes          = total_contratos,
+    valor_custeio          = sum(vl_custeio_num, na.rm = TRUE),
+    valor_investimento     = sum(vl_investimento_num, na.rm = TRUE),
+    valor_comercializacao  = sum(vl_comercializacao_num, na.rm = TRUE),
+    valor_industrializacao = sum(vl_industrializacao_num, na.rm = TRUE),
+    qtd_custeio            = sum(qtd_custeio_num, na.rm = TRUE),
+    qtd_investimento       = sum(qtd_investimento_num, na.rm = TRUE),
+    qtd_comercializacao    = sum(qtd_comercializacao_num, na.rm = TRUE),
+    qtd_industrializacao   = sum(qtd_industrializacao_num, na.rm = TRUE),
     .groups = "drop"
   ) %>%
-  arrange(mes_emissao)
+  arrange(ano, municipio)
 
-print(detalhe_mensal_3tri)
+# 6. Gravação da Camada Ouro (Parquet) ------------------------------------------
+arquivo_ouro_parquet <- file.path(dir_ouro, "credito_rural_sicor.parquet")
+write_parquet(df_sicor_ouro, arquivo_ouro_parquet)
+cat(glue::glue("✅ [Ouro] Base Parquet de crédito rural salva: {arquivo_ouro_parquet} ({nrow(df_sicor_ouro)} linhas)\n\n"))
+
+# 7. Resumo de Validação Consolidado na Camada Ouro -----------------------------
+cat("📈 RESUMO ANUAL CONSOLIDADO (CAMADA OURO):\n")
+df_sicor_ouro %>%
+  group_by(ano) %>%
+  summarise(
+    municipios      = n_distinct(ibge7),
+    total_contratos = sum(total_contratos),
+    vl_total_mi     = round(sum(vl_total) / 1e6, 2),
+    .groups = "drop"
+  ) %>%
+  print()
