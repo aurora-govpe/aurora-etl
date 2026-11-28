@@ -30,18 +30,21 @@ XLSX_NR = DIR_RAW / "necessidade_recursos_compesa.xlsx"
 XLSX_SRHS = DIR_RAW / "iniciativas_srhs_compesa.xlsx"
 XLSX_MAPA_TABULAR = DIR_RAW / "municipios_cenarios_mapa.xlsx"
 
-# 2. Diretório Analítico Oficial (JSON, Parquet e GeoJSON)
-DIR_ETL = Path(r"C:\dados\aurora")
+# 2. Diretório Analítico Oficial (data/json, data/parquet e data/geojson)
+DIR_ETL = PROJECT_ROOT / "data"
 DIR_ETL.mkdir(parents=True, exist_ok=True)
 
 DIR_PARQUET = DIR_ETL / "parquet"
 DIR_PARQUET.mkdir(parents=True, exist_ok=True)
 
+DIR_JSON = DIR_ETL / "json"
+DIR_JSON.mkdir(parents=True, exist_ok=True)
+
 DIR_GEOJSON = DIR_ETL / "geojson"
 DIR_GEOJSON.mkdir(parents=True, exist_ok=True)
 
 GEOJSON_MAPA = DIR_GEOJSON / "mapa_compesa_todas_camadas.geojson"
-JSON_CONSOLIDADO = DIR_ETL / "compesa_plano_investimentos.json"
+JSON_CONSOLIDADO = DIR_JSON / "compesa_plano_investimentos.json"
 LOG_FILE = DIR_ETL / "log_compesa.txt"
 
 URL_LOGIN = "https://pi.compesa.com.br/wp-login.php?redirect_to=https%3A%2F%2Fpi.compesa.com.br%2F&reauth=1"
@@ -49,7 +52,7 @@ URL_PAINEL = "https://pi.compesa.com.br/"
 
 
 def log(mensagem: str):
-    """Grava o log com data/hora no console e em C:\\dados\\aurora\\log_compesa.txt."""
+    """Grava o log com data/hora no console e em data/log_compesa.txt."""
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     linha = f"[{timestamp}] {mensagem}"
     linha_segura = linha.encode("utf-8", errors="replace").decode("utf-8", errors="replace")
@@ -72,10 +75,8 @@ def limpar_numero_br(val) -> float:
     if not s or s in {"-", "–", "—", "n/d", "N/D", "N/A", "nan", "None"}:
         return np.nan
 
-    # Remove prefixos/sufixos monetários, percentuais e unidades comuns
     s = re.sub(r"(?i)(R\$|%|hab\.?|l/s|m³/s|m3/s|milhões|milhoes|mi|\bM\b)", "", s).strip()
 
-    # Captura o número com separador de milhar (.) e decimal (,) ou decimal simples
     m = re.search(r"-?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?", s)
     if not m:
         return np.nan
@@ -140,6 +141,8 @@ async def executar_rpa_compesa():
         f.write("=== INICIO DA EXECUCAO DO ROBO COMPESA (PADRAO AURORA - TIPADO) ===\n")
         f.write(f"Destino Bruto (XLSX): {DIR_RAW}\n")
         f.write(f"Destino Analitico   : {DIR_ETL}\n")
+        f.write(f"Destino Parquet     : {DIR_PARQUET}\n")
+        f.write(f"Destino JSON        : {DIR_JSON}\n")
         f.write(f"Destino GeoJSON     : {DIR_GEOJSON}\n")
 
     try:
@@ -511,24 +514,35 @@ async def executar_rpa_compesa():
 
                 const lerLegendaAtual = () => {
                     const mapaCores = {};
-                    const barraMapa = sel.closest('div')?.parentElement || document;
-                    const swatches = Array.from(barraMapa.querySelectorAll('span, div, i')).filter(el => {
-                        const rect = el.getBoundingClientRect();
-                        const st = window.getComputedStyle(el);
-                        const bg = normalizarCor(st.backgroundColor);
-                        return rect.width >= 8 && rect.width <= 24 &&
-                               rect.height >= 8 && rect.height <= 24 &&
-                               bg && bg !== '#000000' && bg !== '#ffffff' && bg !== 'transparent' &&
-                               st.backgroundColor !== 'rgba(0, 0, 0, 0)';
-                    });
+                    const escopos = [
+                        ...Array.from(document.querySelectorAll('.leaflet-control, .legend, [class*="legend"], [id*="legend"]')),
+                        sel.closest('div')?.parentElement || document.body
+                    ];
 
-                    for (const sw of swatches) {
-                        const bg = normalizarCor(window.getComputedStyle(sw).backgroundColor);
-                        const parent = sw.parentElement;
-                        if (parent) {
-                            const texto = (parent.innerText || '').trim();
-                            if (texto && texto.length < 60 && !mapaCores[bg]) {
-                                mapaCores[bg] = texto;
+                    for (const escopo of escopos) {
+                        if (!escopo) continue;
+                        const swatches = Array.from(escopo.querySelectorAll('span, div, i')).filter(el => {
+                            const rect = el.getBoundingClientRect();
+                            const st = window.getComputedStyle(el);
+                            const bg = normalizarCor(st.backgroundColor);
+                            return rect.width >= 8 && rect.width <= 26 &&
+                                   rect.height >= 8 && rect.height <= 26 &&
+                                   bg && bg !== '#000000' && bg !== '#ffffff' && bg !== 'transparent' &&
+                                   st.backgroundColor !== 'rgba(0, 0, 0, 0)';
+                        });
+
+                        for (const sw of swatches) {
+                            const bg = normalizarCor(window.getComputedStyle(sw).backgroundColor);
+                            const parent = sw.parentElement;
+                            if (parent) {
+                                const clone = parent.cloneNode(true);
+                                clone.querySelectorAll('div').forEach(d => {
+                                    if (d.querySelector('span, i')) d.remove();
+                                });
+                                const texto = (clone.innerText || '').replace(/\\s+/g, ' ').trim();
+                                if (texto && texto.length > 1 && texto.length < 65 && !mapaCores[bg]) {
+                                    mapaCores[bg] = texto;
+                                }
                             }
                         }
                     }
@@ -546,6 +560,19 @@ async def executar_rpa_compesa():
                         return htmlOrEl.innerText.replace(/\\s+/g, ' ').trim();
                     }
                     return '';
+                };
+
+                const extrairValorDoTooltip = (tooltipTxt, nomeMun, nomeCamada) => {
+                    if (!tooltipTxt) return '';
+                    let txt = tooltipTxt;
+                    if (nomeMun) {
+                        txt = txt.replace(new RegExp('^' + nomeMun.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '\\\\s*[:\\-–|]?\\\\s*', 'i'), '');
+                    }
+                    if (nomeCamada) {
+                        txt = txt.replace(new RegExp(nomeCamada.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '\\\\s*[:\\-–]?\\\\s*', 'i'), '');
+                    }
+                    txt = txt.trim();
+                    return (txt && txt.length < 65 && txt !== nomeMun) ? txt : '';
                 };
 
                 const opts = Array.from(sel.options)
@@ -588,8 +615,9 @@ async def executar_rpa_compesa():
                             }
 
                             if (tipoGeom === 'Polygon' || tipoGeom === 'MultiPolygon') {
-                                const nomeMun = props.name || props.Nome || props.municipio || props.NM_MUN || props.MUNICIPIO;
-                                const key = nomeMun || ('mun_' + Object.keys(municipiosData).length);
+                                const codMun = String(props.codarea || props.ibge6 || props.ibge7 || props.CD_MUN || '').trim();
+                                const nomeMun = String(props.name || props.Nome || props.municipio || props.NM_MUN || props.MUNICIPIO || '').trim();
+                                const key = codMun || nomeMun || ('mun_' + Object.keys(municipiosData).length);
 
                                 if (!municipiosData[key]) {
                                     municipiosData[key] = {
@@ -597,13 +625,20 @@ async def executar_rpa_compesa():
                                         geometry: geo.geometry,
                                         properties: Object.assign({}, props)
                                     };
+                                } else {
+                                    for (const [pk, pv] of Object.entries(props)) {
+                                        if (pv !== null && pv !== undefined && pv !== '' && municipiosData[key].properties[pk] == null) {
+                                            municipiosData[key].properties[pk] = pv;
+                                        }
+                                    }
                                 }
 
                                 const corRaw = (layer.options && layer.options.fillColor) ? layer.options.fillColor : '';
                                 const corHex = normalizarCor(corRaw);
                                 const rotuloLegenda = legendaCores[corHex] || '';
+                                const rotuloTooltip = extrairValorDoTooltip(tooltipTxt, nomeMun, opt.text);
 
-                                const valorCenario = rotuloLegenda || props[opt.value] || props.status || props.situacao || corHex || 'Sem dados';
+                                const valorCenario = rotuloLegenda || rotuloTooltip || props[opt.value] || props.status || props.situacao || corHex || 'Sem dados';
 
                                 municipiosData[key].properties[opt.text] = valorCenario;
                                 if (corHex) {
@@ -714,7 +749,7 @@ async def executar_rpa_compesa():
                         log(f"   [OK] Linhas e Adutoras ({len(df_lin)} trechos) -> XLSX + Parquet + JSON")
 
             # =========================================================================
-            # GRAVAÇÃO DO JSON UNIFICADO EM C:\dados\aurora
+            # GRAVAÇÃO DO JSON UNIFICADO EM data/json
             # =========================================================================
             with open(JSON_CONSOLIDADO, "w", encoding="utf-8") as f:
                 json.dump(dados_consolidados_json, f, ensure_ascii=False, indent=2, allow_nan=False)
@@ -723,8 +758,8 @@ async def executar_rpa_compesa():
             log("==================================================")
             log("EXTRACAO COMPESA CONCLUIDA COM TIPAGEM NUMERICA!")
             log(f"Bruto (XLSX) : {DIR_RAW}")
-            log(f"Analitico    : {DIR_ETL}")
             log(f"Parquet      : {DIR_PARQUET}")
+            log(f"JSON         : {DIR_JSON}")
             log(f"GeoJSON      : {DIR_GEOJSON}")
             log("==================================================")
 
