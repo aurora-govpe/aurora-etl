@@ -961,9 +961,237 @@ if (file.exists(caminho_carac_tse)) {
   df_carac_ibge_tse_long <- tibble()
 }
 
+## 5.17 Programas Sociais Estaduais (Mães de Pernambuco e Chapéu de Palha) ----
+# Função auxiliar para garantir o exato nm_indicador cadastrado no dicionário
+obter_nm_indicador_dic <- function(sigla, fallback) {
+  if ("sigla_indicador" %in% names(lista_de_indicadores) && "nm_indicador" %in% names(lista_de_indicadores)) {
+    res <- lista_de_indicadores %>%
+      filter(sigla_indicador == sigla) %>%
+      pull(nm_indicador) %>%
+      first()
+    if (!is.na(res) && nzchar(res)) return(as.character(res))
+  }
+  return(fallback)
+}
+
+# Resolução dinâmica dos caminhos JSON (padrão Aurora + fallback local)
+dir_json_raw <- if (dir.exists(file.path(DIR_RAW_AURORA, "json"))) {
+  file.path(DIR_RAW_AURORA, "json")
+} else if (dir.exists(file.path(DIR_OUT_AURORA, "json"))) {
+  file.path(DIR_OUT_AURORA, "json")
+} else {
+  "C:/dados/aurora/json"
+}
+
+caminho_maes <- file.path(dir_json_raw, "df_maes.json")
+caminho_pcp  <- file.path(dir_json_raw, "df_pcp.json")
+
+# A. Mães de Pernambuco
+if (file.exists(caminho_maes)) {
+  nm_inv_maes <- obter_nm_indicador_dic("investimento_maes_pe", "Investimento Mães de Pernambuco (R$)")
+  nm_tot_maes <- obter_nm_indicador_dic("total_maes_pe", "Total de Beneficiárias - Mães de Pernambuco")
+  
+  df_maes_long <- jsonlite::fromJSON(caminho_maes) %>%
+    as_tibble() %>%
+    janitor::clean_names() %>%
+    filter(!is.na(ibge7), str_starts(as.character(ibge7), "26")) %>%
+    mutate(
+      cod_municipio  = as.character(ibge7),
+      nm_municipio   = as.character(municipio),
+      ano            = as.numeric(substr(as.character(data_registro), 1, 4)),
+      mes_referencia = format(as.Date(data_registro), "%m/%Y"),
+      inv_maes       = as.numeric(valor_pago),
+      tot_maes       = as.numeric(qtd_beneficiarias_pagas)
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, mes_referencia, inv_maes, tot_maes) %>%
+    pivot_longer(
+      cols = c(inv_maes, tot_maes),
+      names_to = "ind_raw",
+      values_to = "indicador"
+    ) %>%
+    mutate(
+      nm_indicador = case_when(
+        ind_raw == "inv_maes" ~ nm_inv_maes,
+        ind_raw == "tot_maes" ~ nm_tot_maes
+      ),
+      indicador = as.character(round(indicador, 2))
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  cli_alert_success("Mães de Pernambuco processado ({nrow(df_maes_long)} registros).")
+} else {
+  cli_alert_warning("Arquivo Mães de Pernambuco não encontrado: {.path {caminho_maes}}")
+  df_maes_long <- tibble()
+}
+
+# B. Chapéu de Palha
+if (file.exists(caminho_pcp)) {
+  nm_inv_pcp <- obter_nm_indicador_dic("investimento_chapeu", "Investimento Chapéu de Palha (R$)")
+  nm_tot_pcp <- obter_nm_indicador_dic("total_chapeu_palha", "Total de Beneficiários - Chapéu de Palha")
+  
+  df_pcp_raw <- jsonlite::fromJSON(caminho_pcp) %>%
+    as_tibble() %>%
+    janitor::clean_names()
+  
+  # Extrai ano caso exista coluna de data/ano no JSON; caso contrário usa o ano corrente
+  ano_pcp <- if ("ano" %in% names(df_pcp_raw)) {
+    as.numeric(df_pcp_raw$ano)
+  } else if ("data_registro" %in% names(df_pcp_raw)) {
+    as.numeric(substr(as.character(df_pcp_raw$data_registro), 1, 4))
+  } else {
+    as.numeric(format(Sys.Date(), "%Y"))
+  }
+  
+  df_pcp_long <- df_pcp_raw %>%
+    mutate(
+      cod_municipio = as.character(coalesce(as.character(cod_ibge), as.character(ibge7))),
+      nm_municipio  = as.character(municipio),
+      ano           = ano_pcp
+    ) %>%
+    filter(!is.na(cod_municipio), str_starts(cod_municipio, "26")) %>%
+    # Consolida os diferentes segmentos (Fruticultura, Pesca, etc.) no nível municipal
+    group_by(cod_municipio, nm_municipio, ano) %>%
+    summarise(
+      inv_pcp = sum(as.numeric(valor_pago_no_municipio), na.rm = TRUE),
+      tot_pcp = sum(as.numeric(numero_de_beneficiarios), na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    pivot_longer(
+      cols = c(inv_pcp, tot_pcp),
+      names_to = "ind_raw",
+      values_to = "indicador"
+    ) %>%
+    mutate(
+      nm_indicador = case_when(
+        ind_raw == "inv_pcp" ~ nm_inv_pcp,
+        ind_raw == "tot_pcp" ~ nm_tot_pcp
+      ),
+      indicador      = as.character(round(indicador, 2)),
+      mes_referencia = NA_character_
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  cli_alert_success("Chapéu de Palha processado ({nrow(df_pcp_long)} registros).")
+} else {
+  cli_alert_warning("Arquivo Chapéu de Palha não encontrado: {.path {caminho_pcp}}")
+  df_pcp_long <- tibble()
+}
+
+## 5.18 Cozinhas Comunitárias ----
+caminho_cozinhas <- file.path(dir_json_raw, "df_cozinhas.json")
+
+if (file.exists(caminho_cozinhas)) {
+  nm_qtd_cozinhas <- obter_nm_indicador_dic(
+    "total_cozinhas",
+    "Cozinhas Comunitárias"
+  )
+  
+  df_cozinhas_raw <- jsonlite::fromJSON(caminho_cozinhas) %>%
+    as_tibble() %>%
+    janitor::clean_names() %>%
+    mutate(
+      cod_municipio        = substr(str_remove_all(str_trim(as.character(cod_ibge)), "\\D"), 1, 6),
+      status_funcionamento = str_trim(as.character(status_funcionamento))
+    ) %>%
+    filter(
+      !is.na(cod_municipio),
+      str_starts(cod_municipio, "26"),
+      str_to_lower(status_funcionamento) == "implantado em funcionamento"
+    )
+  
+  # Consolida por município garantindo 0 para municípios sem equipamento
+  df_cozinhas_long <- df_rd_pe %>%
+    distinct(cod_municipio, nm_municipio = nm_municipio_oficial) %>%
+    left_join(
+      df_cozinhas_raw %>%
+        count(cod_municipio, name = "qtd_cozinhas"),
+      by = "cod_municipio"
+    ) %>%
+    mutate(
+      qtd_cozinhas   = coalesce(qtd_cozinhas, 0L),
+      ano            = as.numeric(format(Sys.Date(), "%Y")),
+      nm_indicador   = nm_qtd_cozinhas,
+      indicador      = as.character(qtd_cozinhas),
+      mes_referencia = NA_character_
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  cli_alert_success("Cozinhas Comunitárias processadas ({nrow(df_cozinhas_long)} municípios).")
+} else {
+  cli_alert_warning("Arquivo Cozinhas Comunitárias não encontrado: {.path {caminho_cozinhas}}")
+  df_cozinhas_long <- tibble()
+}
+
+## 5.19 Cofinanciamento Estadual - PPCOF (Executado / Pago) ----
+caminho_cofin <- file.path(dir_json_raw, "ppcof_co_financiamento.json")
+
+if (file.exists(caminho_cofin)) {
+  nm_inv_cofin <- obter_nm_indicador_dic(
+    "total_cofinanciamento",
+    "Cofinanciamento Estadual - Valor Pago (R$)"
+  )
+  
+  # Função auxiliar para normalizar nomes de municípios no cruzamento
+  norm_mun <- function(x) {
+    x %>%
+      as.character() %>%
+      str_trim() %>%
+      str_to_upper() %>%
+      iconv(from = "UTF-8", to = "ASCII//TRANSLIT") %>%
+      str_replace_all("[^A-Z0-9 ]", "") %>%
+      str_squish()
+  }
+  
+  # Tabela de referência IBGE a partir de df_rd_pe
+  ref_mun_pe <- df_rd_pe %>%
+    distinct(cod_municipio, nm_municipio = nm_municipio_oficial) %>%
+    mutate(mun_chave = norm_mun(nm_municipio))
+  
+  df_cofin_raw <- jsonlite::fromJSON(caminho_cofin) %>%
+    as_tibble() %>%
+    janitor::clean_names() %>%
+    mutate(
+      mun_chave     = norm_mun(municipio),
+      ano           = as.numeric(ano_competencia),
+      val_pago_num  = suppressWarnings(as.numeric(valor_pago)),
+      val_valid_num = suppressWarnings(as.numeric(valor_validado)),
+      perc_pago_num = suppressWarnings(as.numeric(percentual_pago))
+    ) %>%
+    # Considera apenas registros com execução financeira efetiva (valor_pago > 0)
+    filter(!is.na(ano), !is.na(val_pago_num), val_pago_num > 0) %>%
+    left_join(ref_mun_pe %>% select(cod_municipio, mun_chave), by = "mun_chave") %>%
+    filter(!is.na(cod_municipio), str_starts(cod_municipio, "26")) %>%
+    group_by(cod_municipio, ano) %>%
+    summarise(
+      val_cofin = sum(val_pago_num, na.rm = TRUE),
+      .groups = "drop"
+    )
+  
+  # Garante os 185 municípios para cada ano de competência presente na base
+  anos_cofin <- sort(unique(df_cofin_raw$ano))
+  
+  df_cofin_long <- tidyr::crossing(
+    ref_mun_pe %>% select(cod_municipio, nm_municipio),
+    ano = anos_cofin
+  ) %>%
+    left_join(df_cofin_raw, by = c("cod_municipio", "ano")) %>%
+    mutate(
+      val_cofin      = coalesce(val_cofin, 0),
+      nm_indicador   = nm_inv_cofin,
+      indicador      = as.character(round(val_cofin, 2)),
+      mes_referencia = NA_character_
+    ) %>%
+    select(cod_municipio, nm_municipio, ano, nm_indicador, indicador, mes_referencia)
+  
+  cli_alert_success("Cofinanciamento (PPCOF) processado ({nrow(df_cofin_long)} registros em {length(anos_cofin)} ano(s)).")
+} else {
+  cli_alert_warning("Arquivo Cofinanciamento não encontrado: {.path {caminho_cofin}}")
+  df_cofin_long <- tibble()
+}
 # ------------------------------------------------------------------------------
 ## 6. EMPILHAMENTO E ENRIQUECIMENTO METADADOS
 # ------------------------------------------------------------------------------
+
 df_indicadores_empilhados <- bind_rows(
   df_idhm_long, 
   df_pib_pcap_long, 
@@ -983,7 +1211,11 @@ df_indicadores_empilhados <- bind_rows(
   df_comex_long,
   df_anatel_long,
   df_agro_long,
-  df_carac_ibge_tse_long
+  df_carac_ibge_tse_long,
+  df_maes_long,
+  df_pcp_long,
+  df_cozinhas_long,
+  df_cofin_long
 ) %>%
   mutate(
     # Limpa espaços/pontos e garante sempre os 6 primeiros dígitos

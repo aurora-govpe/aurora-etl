@@ -127,9 +127,12 @@ if (length(lista_pix) == 0) {
   # 5. Cruzamento com População e Empresas Ativas -------------------------------
   # Carrega dados demográficos para cálculo per capita
   p_demo <- file.path(dir_out_pqt, "df_demografia_pe.parquet")
+
   df_pop <- if (file.exists(p_demo)) {
     arrow::read_parquet(p_demo) %>%
       clean_names() %>%
+      mutate(cod_mun = cod_ibge, 
+             populacao = pop_2026) %>%
       transmute(
         cod_mun_ibge = as.character(substr(cod_mun, 1, 6)),
         populacao = as.numeric(populacao)

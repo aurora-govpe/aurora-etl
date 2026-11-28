@@ -11,12 +11,39 @@ options(java.parameters = "-Xmx4g")
 library(rJava)
 library(RJDBC)
 
-config_path <- file.path("data", "config.yml")
+is_linux <- Sys.info()["sysname"] == "Linux"
+if (is_linux) Sys.setlocale(locale = "pt_BR.utf8")
 
-config_bdpe <- config::get('bdpe', file = config_path)
+# paths ----
+if (file.exists("R/paths.R")) {
+  source("R/paths.R")
+} else if (file.exists("paths.R")) {
+  source("paths.R")
+} else if (file.exists("../R/paths.R")) {
+  source("../R/paths.R")
+} else if (file.exists("../paths.R")) {
+  source("../paths.R")
+} else if (file.exists("etl/paths.R")) {
+  source("etl/paths.R")
+}
 
-drv <- JDBC(driverClass = "io.trino.jdbc.TrinoDriver", classPath = "data/trino-jdbc-468.jar")
+# Fallbacks defensivos
+if (!exists("DIR_ETL"))        DIR_ETL        <- getwd()
+if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- file.path(DIR_ETL, "data")
+if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- file.path(DIR_ETL, "data")
 
+cli::cli_alert_info("Conectando ao Trino via JDBC...")
+config_path <- if (file.exists(file.path(DIR_RAW_AURORA, "config.yml"))) {
+  file.path(DIR_RAW_AURORA, "config.yml")
+} else {
+  file.path(getwd(), "config.yml")
+}
+config_bdpe <- config::get("bdpe", file = config_path)
+
+jar_path <- file.path(DIR_RAW_AURORA, "trino-jdbc-453.jar")
+if (!file.exists(jar_path)) jar_path <- "trino-jdbc-453.jar"
+
+drv <- JDBC(driverClass = "io.trino.jdbc.TrinoDriver", classPath = jar_path)
 url <- glue("jdbc:trino://{config_bdpe$db_host}:{config_bdpe$db_port}?SSL=true&user={config_bdpe$db_user}&password={config_bdpe$db_pass}")
 
 con <- dbConnect(drv, url)

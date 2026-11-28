@@ -87,8 +87,8 @@ config_path <- if (file.exists(file.path(DIR_RAW_AURORA, "config.yml"))) {
 
 config_bdpe <- config::get("bdpe", file = config_path)
 
-jar_path <- file.path(DIR_RAW_AURORA, "trino-jdbc-468.jar")
-if (!file.exists(jar_path)) jar_path <- "trino-jdbc-468.jar"
+jar_path <- file.path(DIR_RAW_AURORA, "trino-jdbc-453.jar")
+if (!file.exists(jar_path)) jar_path <- "trino-jdbc-453.jar"
 
 drv <- JDBC(driverClass = "io.trino.jdbc.TrinoDriver", classPath = jar_path)
 url <- glue("jdbc:trino://{config_bdpe$db_host}:{config_bdpe$db_port}?SSL=true&user={config_bdpe$db_user}&password={config_bdpe$db_pass}")
