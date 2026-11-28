@@ -100,7 +100,7 @@ if (file.exists(caminho_cache_raw)) {
 # 2. Definir Tabela de Parâmetros Alvo ----
 params_rreo_alvo <- bind_rows(
   expand.grid(
-    fiscal_year = 2019:(ano_atual - 1), 
+    fiscal_year = 2008:(ano_atual - 1), 
     period = unique(c(bimestre_atual, 6)), # Sempre baixa o bi_atual e o bi de encerramento
     entity_id = codigos_ufs
   ),
@@ -113,14 +113,14 @@ params_rreo_alvo <- bind_rows(
 
 # Alvo exclusivo para o Anexo 09 (Apenas 6º bimestre dos anos fechados)
 params_rreo_9_alvo <- expand.grid(
-  fiscal_year = 2019:(ano_atual - 1), 
+  fiscal_year = 2008:(ano_atual - 1), 
   period = 6, 
   entity_id = codigos_ufs
 ) %>% distinct()
 
 params_rgf_alvo <- bind_rows(
   expand.grid(
-    an_exercicio = 2019:(ano_atual - 1), 
+    an_exercicio = 2008:(ano_atual - 1), 
     nr_periodo = unique(c(quadrimestre_atual, 3)), 
     id_ente = codigos_ufs
   ),

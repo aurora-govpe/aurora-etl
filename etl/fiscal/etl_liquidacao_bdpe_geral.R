@@ -10,14 +10,28 @@ library(readxl)
 library(stringr) 
 library(tidyverse)
 
+# 1. Resolução central de caminhos ----
+if (file.exists("R/paths.R")) {
+  source("R/paths.R")
+} else if (file.exists("paths.R")) {
+  source("paths.R")
+} else if (file.exists("../R/paths.R")) {
+  source("../R/paths.R")
+} else if (file.exists("../paths.R")) {
+  source("../paths.R")
+} else if (file.exists("etl/paths.R")) {
+  source("etl/paths.R")
+}
+
+
 # setup ----
 ## google ----
-drive_auth(path = "data/r-sheets-hugo-0788cc358cb5.json")
+drive_auth(path = file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))
 
 id_arquivo_gastos <- "1tQrprso7WxV-g7ITUv2QQFWNil4ORKcWh5ZTNAq-M9w" 
 
 #caminho_local_gastos <- "data/planilha_temporaria.xlsm"
-caminho_local_gastos <- "data/planilha_temporaria.xlsx"
+caminho_local_gastos <- file.path(DIR_RAW_AURORA, "planilha_temporaria.xlsx")
 
 # 3. Fazer o download do arquivo
 drive_download(
@@ -93,7 +107,7 @@ jargoes <- c(
 # liquidacao_2019_bdpe %>% glimpse()
 
 ## 2020 ----
-liquidacao_2020_bdpe <- read_parquet('data/efisco/liquidacao_2020_bdpe.parquet') %>%
+liquidacao_2020_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, 'efisco/liquidacao_2020_bdpe.parquet')) %>%
   mutate(
     ano  = 2020,
     chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd)
@@ -102,7 +116,7 @@ liquidacao_2020_bdpe <- read_parquet('data/efisco/liquidacao_2020_bdpe.parquet')
 liquidacao_2020_bdpe %>% glimpse()
 
 ## 2021 ----
-liquidacao_2021_bdpe <- read_parquet('data/efisco/liquidacao_2021_bdpe.parquet') %>%
+liquidacao_2021_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, 'efisco/liquidacao_2021_bdpe.parquet')) %>%
   mutate(
     ano  = 2021,
     chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd)
@@ -111,7 +125,7 @@ liquidacao_2021_bdpe <- read_parquet('data/efisco/liquidacao_2021_bdpe.parquet')
 liquidacao_2021_bdpe %>% glimpse()
 
 ## 2022 ----
-liquidacao_2022_bdpe <- read_parquet('data/efisco/liquidacao_2022_bdpe.parquet') %>%
+liquidacao_2022_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, 'efisco/liquidacao_2022_bdpe.parquet')) %>%
   mutate(
     ano  = 2022,
     chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd)
@@ -120,7 +134,7 @@ liquidacao_2022_bdpe <- read_parquet('data/efisco/liquidacao_2022_bdpe.parquet')
 liquidacao_2022_bdpe %>% glimpse()
 
 ## 2023 ----
-liquidacao_2023_bdpe <- read_parquet('data/efisco/liquidacao_2023_bdpe.parquet') %>%
+liquidacao_2023_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, 'efisco/liquidacao_2023_bdpe.parquet')) %>%
   mutate(
     ano  = 2023,
     chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd)
@@ -129,7 +143,7 @@ liquidacao_2023_bdpe <- read_parquet('data/efisco/liquidacao_2023_bdpe.parquet')
 liquidacao_2023_bdpe %>% glimpse()
 
 ## 2024 ----
-liquidacao_2024_bdpe <- read_parquet('data/efisco/liquidacao_2024_bdpe.parquet') %>%
+liquidacao_2024_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, 'efisco/liquidacao_2024_bdpe.parquet')) %>%
   mutate(
     ano  = 2024,
     chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd)
@@ -138,7 +152,7 @@ liquidacao_2024_bdpe <- read_parquet('data/efisco/liquidacao_2024_bdpe.parquet')
 liquidacao_2024_bdpe %>% glimpse()
 
 ## 2025 ----
-liquidacao_2025_bdpe <- read_parquet('data/efisco/liquidacao_2025_bdpe.parquet') %>%
+liquidacao_2025_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, 'efisco/liquidacao_2025_bdpe.parquet')) %>%
   mutate(
     ano  = 2025,
     chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd)
@@ -147,7 +161,7 @@ liquidacao_2025_bdpe <- read_parquet('data/efisco/liquidacao_2025_bdpe.parquet')
 liquidacao_2025_bdpe %>% glimpse()
 
 ## 2026 ----
-liquidacao_2026_bdpe <- read_parquet('data/efisco/liquidacao_2026_bdpe.parquet') %>%
+liquidacao_2026_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, 'efisco/liquidacao_2026_bdpe.parquet')) %>%
   mutate(
     ano  = 2026,
     chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd)
@@ -187,8 +201,8 @@ liquidacao_bdpe <- liquidacao_2026_bdpe %>%
 liquidacao_bdpe %>% glimpse()
 
 ## contratos ----
-# dados_contratos <- read.csv2(file.path(DIR_RAW_AURORA, "/efisco/contratos/EF_CONTRATO_v4.csv"),
-dados_contratos <- read.csv2(file.path(DIR_RAW_AURORA, "/efisco/contratos/EF_CONTRATO_v4.csv"),
+dados_contratos <- read.csv2(
+  file.path(DIR_RAW_AURORA, "efisco/contratos/EF_CONTRATO_v4.csv"),
   sep = '|',
   encoding = 'UTF-8'
 ) %>%
@@ -218,7 +232,7 @@ dados_contratos %>% glimpse()
 
 dados_contratos %>%
   write_parquet(
-    'data/efisco/contratos/contratos_bdpe.parquet'
+    file.path(DIR_RAW_AURORA, 'efisco/contratos/contratos_bdpe.parquet')
   )
 
 # dados_contratos %>% select(objeto_da_licitacao, objeto_curto) %>% View()

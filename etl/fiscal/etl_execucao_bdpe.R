@@ -55,7 +55,7 @@ dir_rds_out     <- file.path(DIR_OUT_AURORA, "rds")
 
 # Subpastas intermediárias e legadas do efisco segregadas por formato
 DIR_SAIDA_PARQUET <- file.path(DIR_RAW_AURORA, "efisco/execucao/parquet")
-DIR_ANOS_PARQUET  <- file.path(DIR_SAIDA_PARQUET, "anos")
+DIR_ANOS_PARQUET  <- file.path(DIR_RAW_AURORA, "efisco/execucao/anos_parquet")
 DIR_EXCEL_LEGADO  <- file.path(DIR_RAW_AURORA, "efisco/execucao")
 
 # Criação segura dos diretórios
@@ -140,7 +140,7 @@ execucao_bdpe <- open_dataset(arquivos_parquets) %>%
 
 # 7. Regras de Negócio e Classificações Originais ----
 # Busca priorizando as pastas dedicadas parquet/
-caminho_op_cred <- file.path(dir_parquet_out, "dados_op_cred.parquet")
+caminho_op_cred <- if (file.exists(file.path(dir_parquet_out, "dados_op_cred.parquet"))) file.path(dir_parquet_out, "dados_op_cred.parquet") else file.path(DIR_RAW_AURORA, "efisco/parquet/dados_op_cred.parquet")
 
 dados_op_cred <- arrow::read_parquet(caminho_op_cred)
 
@@ -175,22 +175,22 @@ traducao_fonte_23 <- readxl::read_excel(file.path(DIR_BASE, "traducao_fonte_sint
   distinct(fonte_sintetica_cod, .keep_all = TRUE)
 
 # Preparação base antes da divisão por período
-execucao_base_filtrada <- execucao_bdpe_2 %>%
+execucao_base_filtrada <- execucao_bdpe_2 %>% 
   mutate(fonte_sintetica_cod = as.numeric(fonte_sintetica_cod)) %>% 
   filter(mes != 99)
 
 # 1. Período de 2015 até 2022 (Classificação antiga)
-execucao_ate_2022 <- execucao_base_filtrada %>%
-  filter(ano <= 2022) %>%
+execucao_ate_2022 <- execucao_base_filtrada %>% 
+  filter(ano <= 2022) %>% 
   left_join(traducao_fonte, by = "fonte_sintetica_cod")
 
 # 2. Período de 2023 em diante (Classificação nova)
-execucao_2023_diante <- execucao_base_filtrada %>%
-  filter(ano >= 2023) %>%
+execucao_2023_diante <- execucao_base_filtrada %>% 
+  filter(ano >= 2023) %>% 
   left_join(traducao_fonte_23, by = "fonte_sintetica_cod")
 
 # Consolidação final em um único dataframe
-execucao_bdpe_vf <- bind_rows(execucao_ate_2022, execucao_2023_diante) %>%
+execucao_bdpe_vf <- bind_rows(execucao_ate_2022, execucao_2023_diante) %>% 
   select(fonte_sintetica_cod, fonte_sintetica_nome, everything()) %>% 
   mutate(fonte_sintetica_cod = as.character(fonte_sintetica_cod))
 
