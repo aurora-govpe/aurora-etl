@@ -3,20 +3,15 @@
 ETL DE EMPRESAS - PLATAFORMA AURORA
 ==============================================================================
 Processa as bases da SEPLAG (Ativas e Inativas) de Pernambuco, consolidando:
-  1. Saldo de empresas (aberturas x fechamentos) mês a mês (Estadual, Municipal e por Porte)
-  2. Tipologia e porte (MEI, ME, EPP, Demais, Natureza Jurídica)
-  3. Longevidade e faixas de idade (Tempo de vida de ativas e sobrevida de extintas)
-  4. Segmentação setorial (CNAE - Grandes Setores e Divisões)
-  5. Espacialização geográfica (GeoJSON enriquecido com indicadores municipais e bairros)
+1. Saldo de empresas (aberturas x fechamentos) mês a mês (Estadual, Municipal e por Porte)
+2. Tipologia e porte (MEI, ME, EPP, Demais, Natureza Jurídica)
+3. Longevidade e faixas de idade (Tempo de vida de ativas e sobrevida de extintas)
+4. Segmentação setorial (CNAE - Grandes Setores e Divisões)
+5. Espacialização geográfica (GeoJSON enriquecido com indicadores municipais e bairros)
 
-Diretórios de Entrada:
-  - C:/dados/dados brutos/aurora/empresas/df_SEPLAG_EMPRESAS_ATIVAS.parquet
-  - C:/dados/dados brutos/aurora/empresas/df_SEPLAG_EMPRESAS_INATIVAS.parquet
-  - C:/dados/aurora/geojson/pernambuco_municipios.geojson
-
-Diretórios de Saída:
-  - C:/dados/aurora/parquet/
-  - C:/dados/aurora/geojson/
+Diretórios Dinâmicos (herdados do paths.R via variáveis de ambiente):
+- Entrada: DIR_RAW_AURORA (subpastas economia/, empresas/ ou raiz)
+- Saída:   DIR_OUT_AURORA (parquet/ e geojson/)
 ==============================================================================
 """
 
@@ -24,35 +19,81 @@ import os
 import sys
 import json
 import unicodedata
+from pathlib import Path
 from datetime import datetime
 import numpy as np
 import pandas as pd
 
-# Definição dos caminhos padrão com suporte a variáveis de ambiente
+# ==============================================================================
+# RESOLUÇÃO DINÂMICA DE CAMINHOS (FONTE ÚNICA DA VERDADE VIA paths.R)
+# ==============================================================================
 IS_LINUX = sys.platform.startswith("linux")
 
-DIR_RAW = os.getenv(
-    "AURORA_RAW_DIR",
-    "/srv/dados_brutos/aurora" if IS_LINUX else r"C:\dados\dados brutos\aurora"
+_default_raw = "/srv/dados_brutos/aurora" if IS_LINUX else r"C:\dados\dados brutos\aurora"
+_default_out = "/srv/dados/aurora" if IS_LINUX else r"C:\dados\aurora"
+
+DIR_RAW = Path(os.getenv("AURORA_DIR_RAW") or os.getenv("AURORA_RAW_DIR") or _default_raw)
+DIR_OUT = Path(os.getenv("AURORA_DIR_OUT") or os.getenv("AURORA_DATA_DIR") or _default_out)
+
+
+def resolver_dir_econ() -> Path:
+    """Resolve o diretório de dados brutos econômicos/empresariais com fallback."""
+    env_econ = os.getenv("AURORA_DIR_RAW_ECON")
+    if env_econ and Path(env_econ).exists():
+        return Path(env_econ)
+    for sub in ("economia", "empresas"):
+        cand = DIR_RAW / sub
+        if cand.exists():
+            return cand
+    return DIR_RAW
+
+
+def encontrar_arquivo_bruto(nome_arquivo: str, pastas_preferenciais: list[Path]) -> Path:
+    """Localiza o arquivo nas pastas candidatas ou via busca recursiva em DIR_RAW."""
+    for pasta in pastas_preferenciais:
+        cand = pasta / nome_arquivo
+        if cand.exists():
+            return cand
+
+    # Busca recursiva em DIR_RAW caso esteja em outra subpasta
+    if DIR_RAW.exists():
+        encontrados = list(DIR_RAW.rglob(nome_arquivo))
+        if encontrados:
+            return encontrados[0]
+
+    # Retorna o caminho principal esperado para mensagem de erro clara
+    return pastas_preferenciais[0] / nome_arquivo
+
+
+DIR_RAW_ECON = resolver_dir_econ()
+DIR_RAW_TEXTIL = DIR_RAW_ECON / "textil"
+DIR_RAW_TEXTIL.mkdir(parents=True, exist_ok=True)
+
+_candidatos_raw = [
+    DIR_RAW_ECON,
+    DIR_RAW / "economia",
+    DIR_RAW / "empresas",
+    DIR_RAW,
+]
+
+PATH_ATIVAS = encontrar_arquivo_bruto("df_SEPLAG_EMPRESAS_ATIVAS.parquet", _candidatos_raw)
+PATH_INATIVAS = encontrar_arquivo_bruto("df_SEPLAG_EMPRESAS_INATIVAS.parquet", _candidatos_raw)
+
+PATH_GEO_MUNIS = encontrar_arquivo_bruto(
+    "pernambuco_municipios.geojson",
+    [
+        DIR_RAW / "geojson",
+        DIR_OUT / "geojson",
+        DIR_RAW,
+        DIR_OUT,
+    ],
 )
-DIR_OUT = os.getenv(
-    "AURORA_DATA_DIR",
-    "/srv/dados/aurora" if IS_LINUX else r"C:\dados\aurora"
-)
 
-DIR_RAW_ECON = os.path.join(DIR_RAW, "economia")
-DIR_RAW_TEXTIL = os.path.join(DIR_RAW_ECON, "textil")
-os.makedirs(DIR_RAW_TEXTIL, exist_ok=True)
+DIR_OUT_PARQUET = DIR_OUT / "parquet"
+DIR_OUT_GEOJSON = DIR_OUT / "geojson"
 
-PATH_ATIVAS = os.path.join(DIR_RAW_ECON, "df_SEPLAG_EMPRESAS_ATIVAS.parquet") if os.path.exists(os.path.join(DIR_RAW_ECON, "df_SEPLAG_EMPRESAS_ATIVAS.parquet")) else os.path.join(DIR_RAW, "empresas", "df_SEPLAG_EMPRESAS_ATIVAS.parquet")
-PATH_INATIVAS = os.path.join(DIR_RAW_ECON, "df_SEPLAG_EMPRESAS_INATIVAS.parquet") if os.path.exists(os.path.join(DIR_RAW_ECON, "df_SEPLAG_EMPRESAS_INATIVAS.parquet")) else os.path.join(DIR_RAW, "empresas", "df_SEPLAG_EMPRESAS_INATIVAS.parquet")
-PATH_GEO_MUNIS = os.path.join(DIR_OUT, "geojson", "pernambuco_municipios.geojson")
-
-DIR_OUT_PARQUET = os.path.join(DIR_OUT, "parquet")
-DIR_OUT_GEOJSON = os.path.join(DIR_OUT, "geojson")
-
-os.makedirs(DIR_OUT_PARQUET, exist_ok=True)
-os.makedirs(DIR_OUT_GEOJSON, exist_ok=True)
+DIR_OUT_PARQUET.mkdir(parents=True, exist_ok=True)
+DIR_OUT_GEOJSON.mkdir(parents=True, exist_ok=True)
 
 
 def normalizar_texto(texto):
@@ -137,14 +178,14 @@ def converter_data_excel(serie):
     is_numeric = s_str.str.isnumeric()
     serials = pd.to_numeric(s_str[is_numeric], errors="coerce")
     valid_mask = (serials >= 1) & (serials <= 50000)
-    
+
     res = pd.Series(pd.NaT, index=serie.index, dtype="datetime64[ns]")
     if valid_mask.sum() > 0:
         valid_indices = serials[valid_mask].index
         res.loc[valid_indices] = pd.to_datetime(
             serials.loc[valid_indices], unit="D", origin="1899-12-30"
         )
-    
+
     # Para casos que eram strings de data convencionais (ex: YYYY-MM-DD ou DD/MM/YYYY)
     non_num_idx = s_str[~is_numeric].index
     if len(non_num_idx) > 0:
@@ -152,13 +193,13 @@ def converter_data_excel(serie):
         # Filtra anos razoáveis (1900 a 2030) para evitar overflow em nanosegundos
         valid_years = (parsed_other.dt.year >= 1900) & (parsed_other.dt.year <= 2030)
         res.loc[non_num_idx[valid_years]] = parsed_other[valid_years]
-        
+
     return res
 
 
 def carregar_referencia_municipios():
     """Carrega GeoJSON de municípios e monta mapa de normalização e IBGE."""
-    if not os.path.exists(PATH_GEO_MUNIS):
+    if not PATH_GEO_MUNIS.exists():
         print(f"[AVISO] Arquivo {PATH_GEO_MUNIS} não encontrado. Municípios serão processados sem IBGE.")
         return {}, None
 
@@ -173,13 +214,13 @@ def carregar_referencia_municipios():
         ibge7 = str(props.get("ibge7", "")).strip()
         pop = props.get("pop_2026", props.get("populacao", 0))
         reg_des = props.get("regiao_de_desenvolvimento", "")
-        
+
         info = {
             "municipio_oficial": props.get("municipio", ""),
             "cod_ibge": cod_ibge,
             "ibge7": ibge7,
             "populacao": pop,
-            "regiao_desenvolvimento": reg_des
+            "regiao_desenvolvimento": reg_des,
         }
         mapa[nome_norm] = info
 
@@ -195,6 +236,19 @@ def processar_etl():
     print("=" * 70)
     print("INICIANDO ETL DE EMPRESAS (SEPLAG-PE) - PLATAFORMA AURORA")
     print("=" * 70)
+    print(f"Diretório Bruto (DIR_RAW): {DIR_RAW}")
+    print(f"Diretório Saída (DIR_OUT): {DIR_OUT}")
+
+    if not PATH_ATIVAS.exists():
+        raise FileNotFoundError(
+            f"Base de empresas ativas não encontrada em: {PATH_ATIVAS}\n"
+            f"Verifique se o arquivo existe dentro de {DIR_RAW} ou configure AURORA_DIR_RAW."
+        )
+    if not PATH_INATIVAS.exists():
+        raise FileNotFoundError(
+            f"Base de empresas inativas não encontrada em: {PATH_INATIVAS}\n"
+            f"Verifique se o arquivo existe dentro de {DIR_RAW} ou configure AURORA_DIR_RAW."
+        )
 
     mapa_munis, geo_base = carregar_referencia_municipios()
 
@@ -207,7 +261,7 @@ def processar_etl():
 
     df_ativas["muni_norm"] = df_ativas["municipio"].apply(normalizar_texto)
     df_ativas["muni_norm"] = df_ativas["muni_norm"].replace(MUNI_ALIASES)
-    
+
     # Mapeamento do código IBGE e nome oficial
     df_ativas["cod_ibge"] = df_ativas["muni_norm"].apply(lambda m: mapa_munis[m]["cod_ibge"] if m in mapa_munis else None)
     df_ativas["municipio_oficial"] = df_ativas["muni_norm"].apply(lambda m: mapa_munis[m]["municipio_oficial"] if m in mapa_munis else m)
@@ -226,7 +280,7 @@ def processar_etl():
         "ME": "Microempresa (ME)",
         "EPP": "Pequeno Porte (EPP)",
         "NO": "Demais Portes",
-        "MEI": "MEI"
+        "MEI": "MEI",
     })
 
     # Setorização CNAE
@@ -248,7 +302,7 @@ def processar_etl():
     muni_inativas_col = "municipio_2" if "municipio_2" in df_inativas.columns else "municipio"
     df_inativas["muni_norm"] = df_inativas[muni_inativas_col].apply(normalizar_texto)
     df_inativas["muni_norm"] = df_inativas["muni_norm"].replace(MUNI_ALIASES)
-    
+
     df_inativas["cod_ibge"] = df_inativas["muni_norm"].apply(lambda m: mapa_munis[m]["cod_ibge"] if m in mapa_munis else None)
     df_inativas["municipio_oficial"] = df_inativas["muni_norm"].apply(lambda m: mapa_munis[m]["municipio_oficial"] if m in mapa_munis else m)
 
@@ -294,7 +348,7 @@ def processar_etl():
         "ME": "Microempresa (ME)",
         "EPP": "Pequeno Porte (EPP)",
         "NO": "Demais Portes",
-        "MEI": "MEI"
+        "MEI": "MEI",
     })
 
     df_inativas["grande_setor"] = df_inativas["cnae"].apply(mapear_grande_setor)
@@ -310,10 +364,10 @@ def processar_etl():
         return d_str in ("13", "14") or c_str.startswith("478")
 
     mask_atv_textil = df_ativas.apply(lambda r: _is_cnae_textil_raw(r["cnae"], r["cnae_divisao"]), axis=1)
-    df_ativas[mask_atv_textil].to_parquet(os.path.join(DIR_RAW_TEXTIL, "df_SEPLAG_EMPRESAS_ATIVAS_textil.parquet"), index=False)
-    
+    df_ativas[mask_atv_textil].to_parquet(DIR_RAW_TEXTIL / "df_SEPLAG_EMPRESAS_ATIVAS_textil.parquet", index=False)
+
     mask_inativ_textil = df_inativas.apply(lambda r: _is_cnae_textil_raw(r["cnae"], r["cnae_divisao"]), axis=1)
-    df_inativas[mask_inativ_textil].to_parquet(os.path.join(DIR_RAW_TEXTIL, "df_SEPLAG_EMPRESAS_INATIVAS_textil.parquet"), index=False)
+    df_inativas[mask_inativ_textil].to_parquet(DIR_RAW_TEXTIL / "df_SEPLAG_EMPRESAS_INATIVAS_textil.parquet", index=False)
     print(f"      [Textil Raw] Salvo empresas ativas têxteis: {mask_atv_textil.sum():,} | inativas: {mask_inativ_textil.sum():,}")
 
     # -------------------------------------------------------------------------
@@ -322,7 +376,6 @@ def processar_etl():
     print("\n[3/5] Calculando indicadores analíticos e demografia de empresas...")
 
     # A) Saldo Mensal Estadual (Aberturas x Fechamentos)
-    # Considera aberturas de ambas as bases (pois quem abriu no passado e já fechou também foi abertura daquele mês!)
     cols_saldo = ["ano_mes_abertura", "porte_ajustado", "cod_ibge", "municipio_oficial", "cnae", "cnae_divisao", "is_mei"]
     aberturas_ativas = df_ativas[cols_saldo].rename(columns={"ano_mes_abertura": "ano_mes"})
     aberturas_inativas = df_inativas[cols_saldo].rename(columns={"ano_mes_abertura": "ano_mes"})
@@ -415,10 +468,11 @@ def processar_etl():
     faixas_ativas = df_ativas.groupby(["cod_ibge", "municipio_oficial", "grande_setor", "faixa_idade"]).size().rename("qtd_ativas").reset_index()
     faixas_inativas = df_inativas.groupby(["cod_ibge", "municipio_oficial", "grande_setor", "faixa_sobrevida"]).size().rename("qtd_inativas").reset_index()
     df_faixas_etarias = pd.merge(
-        faixas_ativas, faixas_inativas,
+        faixas_ativas,
+        faixas_inativas,
         left_on=["cod_ibge", "municipio_oficial", "grande_setor", "faixa_idade"],
         right_on=["cod_ibge", "municipio_oficial", "grande_setor", "faixa_sobrevida"],
-        how="outer"
+        how="outer",
     )
     df_faixas_etarias["faixa_etaria"] = df_faixas_etarias["faixa_idade"].combine_first(df_faixas_etarias["faixa_sobrevida"])
     df_faixas_etarias = df_faixas_etarias.drop(columns=["faixa_idade", "faixa_sobrevida"]).fillna(0)
@@ -428,19 +482,19 @@ def processar_etl():
         total_ativas=("cnpj", "count"),
         total_mei_ativas=("is_mei", lambda x: int(x.sum())),
         capital_social_total=("vl_capital", "sum"),
-        capital_social_mediano=("vl_capital", "median")
+        capital_social_mediano=("vl_capital", "median"),
     ).reset_index()
 
     setor_inativas = df_inativas.groupby(["cod_ibge", "municipio_oficial", "grande_setor", "cnae_divisao"]).agg(
         total_inativas=("pessoa", "count"),
-        total_mei_inativas=("is_mei", lambda x: int(x.sum()))
+        total_mei_inativas=("is_mei", lambda x: int(x.sum())),
     ).reset_index()
 
     df_cnae_setor = pd.merge(setor_ativas, setor_inativas, on=["cod_ibge", "municipio_oficial", "grande_setor", "cnae_divisao"], how="outer").fillna(0)
 
     # D) Resumo Municipal Consolidado (185 Municípios de Pernambuco)
     print("      Consolidando indicadores executivos por município...")
-    
+
     # Filtro dos últimos 12 meses (2025/2026)
     ult_12m_aberturas = todas_aberturas[todas_aberturas["ano_mes"] >= "2025-11"].groupby("cod_ibge").size().rename("aberturas_12m")
     ult_12m_fechamentos = fechamentos[fechamentos["ano_mes"] >= "2025-11"].groupby("cod_ibge").size().rename("fechamentos_12m")
@@ -453,12 +507,12 @@ def processar_etl():
         total_outros_portes=("porte_ajustado", lambda x: int((x == "Demais Portes").sum())),
         capital_social_total=("vl_capital", "sum"),
         capital_social_mediano=("vl_capital", "median"),
-        idade_media_ativas=("idade_anos", "mean")
+        idade_media_ativas=("idade_anos", "mean"),
     ).reset_index()
 
     res_inativas = df_inativas.groupby("cod_ibge").agg(
         total_inativas=("pessoa", "count"),
-        tempo_medio_vida_inativas=("tempo_vida_anos", "mean")
+        tempo_medio_vida_inativas=("tempo_vida_anos", "mean"),
     ).reset_index()
 
     df_muni_resumo = pd.merge(res_ativas, res_inativas, on="cod_ibge", how="left").fillna(0)
@@ -469,7 +523,7 @@ def processar_etl():
     df_muni_resumo["taxa_meizacao"] = np.where(
         df_muni_resumo["total_ativas"] > 0,
         (df_muni_resumo["total_mei"] / df_muni_resumo["total_ativas"]) * 100,
-        0.0
+        0.0,
     ).round(2)
     df_muni_resumo["idade_media_ativas"] = df_muni_resumo["idade_media_ativas"].round(2)
     df_muni_resumo["tempo_medio_vida_inativas"] = df_muni_resumo["tempo_medio_vida_inativas"].round(2)
@@ -482,7 +536,7 @@ def processar_etl():
     df_muni_resumo["empresas_por_mil_hab"] = np.where(
         df_muni_resumo["populacao"] > 0,
         (df_muni_resumo["total_ativas"] / df_muni_resumo["populacao"]) * 1000,
-        0.0
+        0.0,
     ).round(2)
 
     # E) Bairros do Recife (Maior polo econômico de PE)
@@ -494,7 +548,7 @@ def processar_etl():
         total_mei=("is_mei", lambda x: int(x.sum())),
         capital_social_total=("vl_capital", "sum"),
         capital_social_mediano=("vl_capital", "median"),
-        idade_media=("idade_anos", "mean")
+        idade_media=("idade_anos", "mean"),
     ).reset_index().sort_values("total_ativas", ascending=False)
     df_bairros_recife["taxa_meizacao"] = (df_bairros_recife["total_mei"] / df_bairros_recife["total_ativas"] * 100).round(2)
     df_bairros_recife["idade_media"] = df_bairros_recife["idade_media"].round(2)
@@ -503,7 +557,7 @@ def processar_etl():
     # 4. SALVAMENTO DOS PARQUETS
     # -------------------------------------------------------------------------
     print(f"\n[4/5] Gravando Parquets consolidados em: {DIR_OUT_PARQUET}...")
-    
+
     arquivos_parquet = {
         "df_empresas_saldo_mensal_pe.parquet": df_saldo_pe,
         "df_empresas_saldo_mensal_porte.parquet": df_saldo_porte,
@@ -512,11 +566,11 @@ def processar_etl():
         "df_empresas_resumo_municipal.parquet": df_muni_resumo,
         "df_empresas_faixa_etaria.parquet": df_faixas_etarias,
         "df_empresas_cnae_setor.parquet": df_cnae_setor,
-        "df_empresas_bairros_recife.parquet": df_bairros_recife
+        "df_empresas_bairros_recife.parquet": df_bairros_recife,
     }
 
     for nome_arq, df_obj in arquivos_parquet.items():
-        caminho_final = os.path.join(DIR_OUT_PARQUET, nome_arq)
+        caminho_final = DIR_OUT_PARQUET / nome_arq
         df_obj.to_parquet(caminho_final, index=False)
         print(f"      -> {nome_arq} ({len(df_obj):,} linhas)")
 
@@ -526,7 +580,7 @@ def processar_etl():
     print(f"\n[5/5] Gerando GeoJSON georreferenciado em: {DIR_OUT_GEOJSON}...")
     if geo_base:
         dict_muni_resumo = df_muni_resumo.set_index("cod_ibge").to_dict(orient="index")
-        
+
         for feat in geo_base["features"]:
             cod = str(feat["properties"].get("cod_ibge", "")).strip()
             if cod in dict_muni_resumo:
@@ -544,10 +598,10 @@ def processar_etl():
                     "emp_capital_social_total": float(muni_info.get("capital_social_total", 0.0)),
                     "emp_capital_social_mediano": float(muni_info.get("capital_social_mediano", 0.0)),
                     "emp_idade_media_ativas": float(muni_info.get("idade_media_ativas", 0.0)),
-                    "emp_tempo_medio_inativas": float(muni_info.get("tempo_medio_vida_inativas", 0.0))
+                    "emp_tempo_medio_inativas": float(muni_info.get("tempo_medio_vida_inativas", 0.0)),
                 })
 
-        path_geojson_out = os.path.join(DIR_OUT_GEOJSON, "empresas_municipios_pe.geojson")
+        path_geojson_out = DIR_OUT_GEOJSON / "empresas_municipios_pe.geojson"
         with open(path_geojson_out, "w", encoding="utf-8") as f:
             json.dump(geo_base, f, ensure_ascii=False)
         print(f"      -> empresas_municipios_pe.geojson gravado com sucesso ({len(geo_base['features'])} municípios)!")

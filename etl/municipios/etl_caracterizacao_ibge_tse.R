@@ -114,7 +114,8 @@ df_densidade <- extrair_agregado_v3(
   grupo          = "Demografia",
   tipo           = "absoluto",
   pol            = "neutra"
-)
+) %>% 
+  mutate(subdimensao = "Dinâmica Territorial e Povos Tradicionais")
 
 message("Extraindo População Quilombola (Censo 2022)...")
 df_quilombola <- extrair_agregado_v3(
@@ -127,7 +128,8 @@ df_quilombola <- extrair_agregado_v3(
   grupo          = "Demografia",
   tipo           = "absoluto",
   pol            = "positiva"
-)
+)  %>% 
+  mutate(subdimensao = "Dinâmica Territorial e Povos Tradicionais")
 
 message("Extraindo População Indígena (Censo 2022)...")
 df_indigena <- extrair_agregado_v3(
@@ -140,7 +142,8 @@ df_indigena <- extrair_agregado_v3(
   grupo          = "Demografia",
   tipo           = "absoluto",
   pol            = "positiva"
-)
+)  %>% 
+  mutate(subdimensao = "Dinâmica Territorial e Povos Tradicionais")
 
 # 5. Extração Índice de Gini (Atlas Brasil / IPEADATA) ----
 message("Extraindo Índice de Gini Municipal (Atlas Brasil / Ipea)...")
@@ -376,6 +379,81 @@ df_aniversario <- muns_canonical %>%
     polaridade      = "neutra"
   )
 
+# 7.1. Extração Bandeiras dos Municípios (Wikidata / Wikimedia Commons + Override Local) ----
+message("Extraindo URLs das Bandeiras dos Municípios de Pernambuco (Wikidata)...")
+
+sparql_query <- '
+SELECT ?ibge ?flag WHERE {
+  ?mun wdt:P31/wdt:P279* wd:Q3184121;   # Município do Brasil
+       wdt:P131 wd:Q40942;              # Localizado em Pernambuco
+       wdt:P1585 ?ibge.                 # Código IBGE
+  OPTIONAL { ?mun wdt:P41 ?flag. }      # Imagem da bandeira
+}
+'
+
+df_bandeiras_wiki <- tryCatch({
+  req_wiki <- request("https://query.wikidata.org/sparql") %>%
+    req_url_query(query = sparql_query, format = "json") %>%
+    req_headers("User-Agent" = "aurora-etl/1.0 (SEPLAG-PE)") %>%
+    req_perform()
+  
+  bindings <- resp_body_json(req_wiki)$results$bindings
+  
+  map_dfr(bindings, function(b) {
+    tibble(
+      cod_municipio = as.character(b$ibge$value),
+      url_bandeira  = if (!is.null(b$flag$value)) as.character(b$flag$value) else NA_character_
+    )
+  }) %>%
+    filter(!is.na(url_bandeira)) %>%
+    # Garante HTTPS e remove duplicatas mantendo a primeira ocorrência
+    mutate(url_bandeira = sub("^http://", "https://", url_bandeira)) %>%
+    distinct(cod_municipio, .keep_all = TRUE)
+}, error = function(e) {
+  message("Aviso ao consultar Wikidata para bandeiras: ", conditionMessage(e))
+  tibble(cod_municipio = character(), url_bandeira = character())
+})
+
+# Camada opcional de exceções / bandeiras locais (caso algum município falte no Wikimedia)
+caminho_bandeiras_local <- file.path(DIR_RAW_AURORA, "ibge/bandeiras_override_pe.xlsx")
+
+df_bandeiras_base <- muns_canonical %>%
+  select(cod_municipio) %>%
+  left_join(df_bandeiras_wiki, by = "cod_municipio")
+
+if (file.exists(caminho_bandeiras_local)) {
+  df_band_local <- readxl::read_excel(caminho_bandeiras_local) %>%
+    transmute(
+      cod_municipio      = as.character(cod_municipio),
+      url_bandeira_local = str_trim(as.character(url_bandeira))
+    )
+  
+  df_bandeiras_base <- df_bandeiras_base %>%
+    left_join(df_band_local, by = "cod_municipio") %>%
+    mutate(
+      url_bandeira = ifelse(!is.na(url_bandeira_local) & url_bandeira_local != "",
+                            url_bandeira_local, url_bandeira)
+    ) %>%
+    select(-url_bandeira_local)
+}
+
+df_bandeira <- df_bandeiras_base %>%
+  filter(!is.na(url_bandeira)) %>%
+  transmute(
+    cod_municipio   = cod_municipio,
+    ano             = 2024,
+    nm_indicador    = "Bandeira do Município",
+    nm_fantasia     = "Bandeira do Município",
+    indicador       = as.character(url_bandeira),
+    mes_referencia  = NA_character_,
+    sigla_indicador = "bandeira_municipio",
+    grupo           = "Institucional",
+    tipo            = "imagem",
+    polaridade      = "neutra"
+  )
+
+message(sprintf("Bandeiras mapeadas com sucesso: %d de %d municípios.", nrow(df_bandeira), nrow(muns_canonical)))
+
 # 8. Empilhamento e Enriquecimento ----
 message("Empilhando novos indicadores de caracterização...")
 
@@ -386,7 +464,8 @@ df_empilhado_novos <- bind_rows(
   df_quilombola,
   df_indigena,
   df_gini,
-  df_aniversario
+  df_aniversario,
+  df_bandeira
 ) %>%
   left_join(
     muns_canonical %>% select(cod_municipio, nm_municipio, cod_ibge, ibge6),
@@ -421,65 +500,30 @@ df_final_novos <- df_empilhado_novos %>%
 
 message(sprintf("Total de registros consolidados: %d linhas.", nrow(df_final_novos)))
 
-# 10. Gravação dos Arquivos (Saída compatível com etl_caracter_mun.R) ----
-dir.create(file.path(DIR_OUT_AURORA, "parquet"), recursive = TRUE, showWarnings = FALSE)
 
-# A) Arquivos específicos desta extração
-path_rds_extra   <- file.path(DIR_OUT_AURORA, "df_caracterizacao_ibge_tse.rds")
-path_pqt_extra   <- file.path(DIR_OUT_AURORA, "parquet/df_caracterizacao_ibge_tse.parquet")
+# 10. Gravação do Arquivo Intermediário (Consumido pelo etl_caracter_mun.R) ----
+dir_parquet_out <- file.path(DIR_OUT_AURORA, "parquet")
+dir.create(dir_parquet_out, recursive = TRUE, showWarnings = FALSE)
 
-saveRDS(df_final_novos, path_rds_extra)
-arrow::write_parquet(df_final_novos, path_pqt_extra, compression = "snappy")
-message(sprintf("Salvo arquivo específico em: %s", path_pqt_extra))
+path_pqt_extra <- file.path(dir_parquet_out, "df_caracterizacao_ibge_tse.parquet")
+path_pqt_tmp   <- paste0(path_pqt_extra, ".tmp")
 
-## B) Integração no df_indicadores.parquet e df_indicadores_empilhados.rds oficiais
-path_pqt_oficial <- file.path(DIR_OUT_AURORA, "parquet/df_indicadores.parquet")
-path_rds_oficial <- file.path(DIR_OUT_AURORA, "df_indicadores_empilhados.rds")
-
-if (file.exists(path_pqt_oficial)) {
-  message("Integrando indicadores ao parquet oficial existente...")
-  
-  # 1. Lê com mmap = FALSE para não travar o arquivo no Windows
-  df_oficial_antigo <- arrow::read_parquet(path_pqt_oficial, mmap = FALSE)
-  
-  # Remove versões anteriores destas mesmas siglas para atualização limpa
-  siglas_novas <- unique(df_final_novos$sigla_indicador)
-  
-  df_oficial_atualizado <- df_oficial_antigo %>%
-    filter(!sigla_indicador %in% siglas_novas) %>%
-    bind_rows(df_final_novos)
-  
-  # Libera o objeto antigo da memória antes de gravar
-  rm(df_oficial_antigo)
-  gc(verbose = FALSE)
-  
-  # 2. Gravação atômica via arquivo temporário para evitar lock no Windows
-  path_pqt_tmp <- paste0(path_pqt_oficial, ".tmp")
-  arrow::write_parquet(df_oficial_atualizado, path_pqt_tmp, compression = "snappy")
-  
-  if (!file.rename(path_pqt_tmp, path_pqt_oficial)) {
-    file.copy(path_pqt_tmp, path_pqt_oficial, overwrite = TRUE)
-    unlink(path_pqt_tmp)
-  }
-  
-  message(sprintf("Parquet oficial atualizado com sucesso (%d linhas no total).", nrow(df_oficial_atualizado)))
-  
-  if (file.exists(path_rds_oficial)) {
-    saveRDS(df_oficial_atualizado, path_rds_oficial)
-    message("RDS oficial atualizado com sucesso.")
-  }
-  
-  # Cópias de segurança em DIR_RAW_AURORA se os diretórios existirem
-  if (dir.exists(file.path(DIR_RAW_AURORA, "indicadores"))) {
-    arrow::write_parquet(
-      df_oficial_atualizado,
-      file.path(DIR_RAW_AURORA, "indicadores/df_indicadores.parquet"),
-      compression = "snappy"
-    )
-  }
-  if (dir.exists(file.path(DIR_RAW_AURORA, "ibge"))) {
-    saveRDS(df_oficial_atualizado, file.path(DIR_RAW_AURORA, "ibge/df_indicadores_empilhados.rds"))
-  }
+# Gravação atômica para evitar file-lock no Windows
+arrow::write_parquet(df_final_novos, path_pqt_tmp, compression = "snappy")
+if (!file.rename(path_pqt_tmp, path_pqt_extra)) {
+  file.copy(path_pqt_tmp, path_pqt_extra, overwrite = TRUE)
+  unlink(path_pqt_tmp)
 }
 
-message(">>> ETL de Caracterização concluído com êxito!")
+# Cópia defensiva em DIR_RAW_AURORA/ibge (opcional)
+dir_raw_ibge <- file.path(DIR_RAW_AURORA, "ibge")
+if (dir.exists(dir_raw_ibge)) {
+  arrow::write_parquet(
+    df_final_novos,
+    file.path(dir_raw_ibge, "df_caracterizacao_ibge_tse.parquet"),
+    compression = "snappy"
+  )
+}
+
+message(sprintf("Parquet intermediário salvo com sucesso em: %s (%d linhas)", path_pqt_extra, nrow(df_final_novos)))
+message(">>> ETL de Caracterização (IBGE/TSE) concluído com êxito!")

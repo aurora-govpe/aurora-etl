@@ -72,14 +72,16 @@ mutate(
   
   # Subdimensão 1.5: Dinâmica da Juventude
   ind_renov_trabalho  = (pop_15_24 / pop_55_64) * 100,
-  pct_jovem  = (pop_15_29 / pop_total) * 100
+  pct_jovem  = (pop_15_29 / pop_total) * 100,
+  
+  pop_estimada_total = pop_total
 )
 
 ## 2.3 Padronização Tidy Data com 'grupo' e 'nm_indicador' ----
 indicadores_demograficos_pe <- indicadores_wide %>%
-  select(locality_id, locality_name, ano, rd_pop, rd_jovem, rd_idosa, pct_pia, ind_envelhecimento, pct_longevidade, ind_ir_pia, ind_renov_trabalho, pct_jovem) %>%
+  select(locality_id, locality_name, ano, rd_pop, rd_jovem, rd_idosa, pct_pia, ind_envelhecimento, pct_longevidade, ind_ir_pia, ind_renov_trabalho, pct_jovem, pop_estimada_total) %>%
   pivot_longer(
-    cols = c(rd_pop, rd_jovem, rd_idosa, pct_pia, ind_envelhecimento, pct_longevidade, ind_ir_pia, ind_renov_trabalho, pct_jovem),
+    cols = c(rd_pop, rd_jovem, rd_idosa, pct_pia, ind_envelhecimento, pct_longevidade, ind_ir_pia, ind_renov_trabalho, pct_jovem, pop_estimada_total),
     names_to = "sigla_indicador",
     values_to = "valor"
   ) %>%
@@ -94,7 +96,8 @@ indicadores_demograficos_pe <- indicadores_wide %>%
       sigla_indicador == "pct_longevidade"       ~ "Taxa de Superlongevidade",
       sigla_indicador == "ind_ir_pia"   ~ "Índice de Renovação da PIA",
       sigla_indicador == "ind_renov_trabalho"  ~ "Razão de Renovação do Trabalho",
-      sigla_indicador == "pct_jovem"  ~ "Peso Relativo da Juventude"
+      sigla_indicador == "pct_jovem"  ~ "Peso Relativo da Juventude", 
+      sigla_indicador == "pop_estimada_total" ~ "População Estimada", 
     )
   ) %>%
   select(locality_id, locality_name, ano, grupo, sigla_indicador, nm_indicador, valor)

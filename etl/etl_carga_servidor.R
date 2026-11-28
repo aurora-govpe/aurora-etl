@@ -18,8 +18,11 @@ dir_remoto_geojson <- "/srv/dados/aurora/geojson"
 # Lista de arquivos gerais
 arquivos <- c(
   # Pastas Gerais
+  
   "json",
   "geojson",
+  
+  "geojson/pe_municipios.geojson",
 
   # Aurora Sistema & Metadados
   "aurora_system.sqlite",
@@ -35,17 +38,17 @@ arquivos <- c(
   "capacidade_pagamento_capag.json",
 
   # Aurora Municípios - Recursos Hídricos & APAC
-  "apac_resumo_estadual.json",
-  "apac_reservatorios.geojson",
-  "apac_bacias_hidrograficas.geojson",
+  "json/apac_resumo_estadual.json",
+  "geojson/apac_reservatorios.geojson",
+  "geojson/apac_bacias_hidrograficas.geojson",
 
   # Aurora Municípios - COMPESA & Segurança Hídrica
-  "compesa_plano_investimentos.json",
-  "compesa_projetos_clean.json",
-  "compesa_desembolso_rel.json",
-  "compesa_municipios_rel.json",
-  "mapa_compesa_todas_camadas.geojson",
-  "adutoras_pernambuco.geojson"
+  "json/compesa_plano_investimentos.json",
+  "json/compesa_projetos_clean.json",
+  "json/compesa_desembolso_rel.json",
+  "json/compesa_municipios_rel.json",
+  "geojson/mapa_compesa_todas_camadas.geojson",
+  "geojson/adutoras_pernambuco.geojson"
 )
 
 ## GEOJSON ESPECÍFICOS --------------------------------------------------------
@@ -78,9 +81,9 @@ arquivos_parquet <- c(
   "parquet/dados_emendas.parquet",
   "parquet/df_cozinhas.parquet",
   "parquet/df_transporte.parquet",
-  # "parquet/dados_pac.parquet",
-  # "parquet/df_pcp.parquet",
-  # "parquet/ficha_municipal.parquet",
+  "parquet/dados_pac.parquet",
+  "parquet/df_pcp.parquet",
+  "parquet/ficha_municipal.parquet",
 
   ## Aurora Municípios - UFs, Regiões & Matriz Territorial ---------------------
   "parquet/df_indicadores_ufs.parquet",

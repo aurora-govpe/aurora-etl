@@ -18,16 +18,20 @@ DIR_RAW = Path(r"C:\dados\dados brutos\aurora\ppcof")
 DIR_RAW.mkdir(parents=True, exist_ok=True)
 ARQUIVO_RAW_CONSOLIDADO = DIR_RAW / "ppcof_consolidado_2024_2026.xlsx"
 
-# 2. Diretório Analítico Oficial (JSON e Parquet)
+# 2. Diretório Analítico Oficial (organizado por formato)
 DIR_ETL = Path(r"C:\dados\aurora")
-DIR_ETL.mkdir(parents=True, exist_ok=True)
-ARQUIVO_JSON = DIR_ETL / "ppcof_co_financiamento.json"
+
+DIR_JSON = DIR_ETL / "json"
+DIR_JSON.mkdir(parents=True, exist_ok=True)
+ARQUIVO_JSON = DIR_JSON / "ppcof_co_financiamento.json"
 
 DIR_PARQUET = DIR_ETL / "parquet"
 DIR_PARQUET.mkdir(parents=True, exist_ok=True)
 ARQUIVO_PARQUET = DIR_PARQUET / "ppcof_co_financiamento.parquet"
 
-LOG_FILE = DIR_ETL / "log_ppcof.txt"
+DIR_LOGS = DIR_ETL / "logs"
+DIR_LOGS.mkdir(parents=True, exist_ok=True)
+LOG_FILE = DIR_LOGS / "log_ppcof.txt"
 
 def log(mensagem):
     timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")

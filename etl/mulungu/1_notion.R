@@ -2,6 +2,7 @@ notion_key <- Sys.getenv("NOTION_KEY")
 notion_iniciativas <- Sys.getenv("NOTION_INICIATIVAS")
 notion_licitacoes <- Sys.getenv("NOTION_LICITACOES")
 notion_obras <- Sys.getenv("NOTION_OBRAS")
+notion_projetos <- Sys.getenv("NOTION_PROJETOS")
 
 # Obras: https://www.notion.so/felipe-ferreira/26d9d6905fd781fcac5ac9a4bf1e0a74?v=26d9d6905fd7816694c9000c82c51f8e&source=copy_link
 # Licitações: https://www.notion.so/felipe-ferreira/26d9d6905fd78170a307cccf672800c5?v=26d9d6905fd7814f8674000ccff9503a&source=copy_link
