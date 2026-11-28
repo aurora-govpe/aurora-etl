@@ -495,7 +495,8 @@ async def executar_rpa_compesa():
 
                 const normalizarCor = (corStr) => {
                     if (!corStr) return '';
-                    const s = corStr.trim().toLowerCase();
+                    const s = String(corStr).trim().toLowerCase();
+                    if (!s || s === 'transparent' || s === 'none' || s === 'rgba(0, 0, 0, 0)' || s === 'inherit' || s === 'initial') return '';
                     if (s.startsWith('#')) {
                         if (s.length === 4) {
                             return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
@@ -509,39 +510,81 @@ async def executar_rpa_compesa():
                             .join('');
                         return '#' + hex;
                     }
-                    return s;
+                    return '';
                 };
 
+                const hexParaRgb = (hex) => {
+                    if (!hex || !hex.startsWith('#') || hex.length < 7) return null;
+                    return [
+                        parseInt(hex.slice(1, 3), 16),
+                        parseInt(hex.slice(3, 5), 16),
+                        parseInt(hex.slice(5, 7), 16)
+                    ];
+                };
+
+                const buscarRotuloPorCor = (corHex, legendaCores) => {
+                    if (!corHex) return '';
+                    if (legendaCores[corHex]) return legendaCores[corHex];
+
+                    const rgbAlvo = hexParaRgb(corHex);
+                    if (!rgbAlvo) return '';
+
+                    let melhorRotulo = '';
+                    let menorDist = 45;
+
+                    for (const [hexLeg, rotulo] of Object.entries(legendaCores)) {
+                        const rgbLeg = hexParaRgb(hexLeg);
+                        if (!rgbLeg) continue;
+                        const dist = Math.sqrt(
+                            Math.pow(rgbAlvo[0] - rgbLeg[0], 2) +
+                            Math.pow(rgbAlvo[1] - rgbLeg[1], 2) +
+                            Math.pow(rgbAlvo[2] - rgbLeg[2], 2)
+                        );
+                        if (dist < menorDist) {
+                            menorDist = dist;
+                            melhorRotulo = rotulo;
+                        }
+                    }
+                    return melhorRotulo;
+                };
+
+                // Varre o container pai da aba/mapa inteiro buscando qualquer swatch colorido associado a texto curto
                 const lerLegendaAtual = () => {
                     const mapaCores = {};
-                    const escopos = [
-                        ...Array.from(document.querySelectorAll('.leaflet-control, .legend, [class*="legend"], [id*="legend"]')),
-                        sel.closest('div')?.parentElement || document.body
-                    ];
+                    const raizBusca = sel.closest('.tab-pane, section, main, .card, .container-fluid') || document.body;
+                    const elementos = Array.from(raizBusca.querySelectorAll('*'));
 
-                    for (const escopo of escopos) {
-                        if (!escopo) continue;
-                        const swatches = Array.from(escopo.querySelectorAll('span, div, i')).filter(el => {
-                            const rect = el.getBoundingClientRect();
+                    for (const el of elementos) {
+                        if (el.closest('.leaflet-pane')) continue;
+                        const rect = el.getBoundingClientRect();
+                        if (rect.width === 0 || rect.height === 0) continue;
+
+                        // Verifica elementos pequenos (quadradinhos/bolinhas/linhas de legenda)
+                        if (rect.width <= 45 && rect.height <= 45) {
                             const st = window.getComputedStyle(el);
-                            const bg = normalizarCor(st.backgroundColor);
-                            return rect.width >= 8 && rect.width <= 26 &&
-                                   rect.height >= 8 && rect.height <= 26 &&
-                                   bg && bg !== '#000000' && bg !== '#ffffff' && bg !== 'transparent' &&
-                                   st.backgroundColor !== 'rgba(0, 0, 0, 0)';
-                        });
+                            const coresCandidatas = [
+                                normalizarCor(st.backgroundColor),
+                                normalizarCor(st.fill),
+                                normalizarCor(st.borderColor),
+                                normalizarCor(st.borderLeftColor),
+                                normalizarCor(st.color),
+                                normalizarCor(el.getAttribute('fill') || ''),
+                                normalizarCor(el.getAttribute('stroke') || '')
+                            ].filter(c => c && c !== '#000000' && c !== '#ffffff' && c !== '#f8f9fa' && c !== '#e9ecef' && c !== '#dee2e6');
 
-                        for (const sw of swatches) {
-                            const bg = normalizarCor(window.getComputedStyle(sw).backgroundColor);
-                            const parent = sw.parentElement;
-                            if (parent) {
-                                const clone = parent.cloneNode(true);
-                                clone.querySelectorAll('div').forEach(d => {
-                                    if (d.querySelector('span, i')) d.remove();
-                                });
-                                const texto = (clone.innerText || '').replace(/\\s+/g, ' ').trim();
-                                if (texto && texto.length > 1 && texto.length < 65 && !mapaCores[bg]) {
-                                    mapaCores[bg] = texto;
+                            if (coresCandidatas.length > 0) {
+                                const cor = coresCandidatas[0];
+                                let containerTexto = el.parentElement;
+                                for (let i = 0; i < 3 && containerTexto; i++) {
+                                    if (containerTexto.querySelector('select, input, table')) break;
+                                    const txt = (containerTexto.innerText || '').replace(/\\s+/g, ' ').trim();
+                                    if (txt && txt.length >= 2 && txt.length <= 90 && !txt.includes('\\n')) {
+                                        if (!mapaCores[cor]) {
+                                            mapaCores[cor] = txt;
+                                        }
+                                        break;
+                                    }
+                                    containerTexto = containerTexto.parentElement;
                                 }
                             }
                         }
@@ -562,17 +605,30 @@ async def executar_rpa_compesa():
                     return '';
                 };
 
-                const extrairValorDoTooltip = (tooltipTxt, nomeMun, nomeCamada) => {
-                    if (!tooltipTxt) return '';
-                    let txt = tooltipTxt;
-                    if (nomeMun) {
-                        txt = txt.replace(new RegExp('^' + nomeMun.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '\\\\s*[:\\-–|]?\\\\s*', 'i'), '');
+                const camposIgnorados = new Set([
+                    'codarea', 'ibge', 'ibge6', 'ibge7', 'cd_mun', 'id', 'fid', 'gid',
+                    'name', 'nome', 'municipio', 'nm_mun', 'sigla_uf', 'uf', 'area_km2'
+                ]);
+
+                const extrairDeProperties = (props, optValue, optText) => {
+                    if (!props) return '';
+                    // 1. Tenta chave exata da camada
+                    if (props[optValue] !== undefined && props[optValue] !== null && props[optValue] !== '') {
+                        return String(props[optValue]).trim();
                     }
-                    if (nomeCamada) {
-                        txt = txt.replace(new RegExp(nomeCamada.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '\\\\s*[:\\-–]?\\\\s*', 'i'), '');
+                    if (props[optText] !== undefined && props[optText] !== null && props[optText] !== '') {
+                        return String(props[optText]).trim();
                     }
-                    txt = txt.trim();
-                    return (txt && txt.length < 65 && txt !== nomeMun) ? txt : '';
+                    // 2. Procura chaves dinâmicas que não sejam metadados geográficos
+                    for (const [k, v] of Object.entries(props)) {
+                        if (!camposIgnorados.has(k.toLowerCase()) && v !== null && v !== undefined && String(v).trim() !== '') {
+                            const valStr = String(v).trim();
+                            if (!valStr.startsWith('#') && valStr.length < 90) {
+                                return valStr;
+                            }
+                        }
+                    }
+                    return '';
                 };
 
                 const opts = Array.from(sel.options)
@@ -584,14 +640,16 @@ async def executar_rpa_compesa():
                 const pontosOverlays = [];
                 const chavesLinhasVistas = new Set();
                 const chavesPontosVistos = new Set();
+                const debugCamadas = {};
 
                 for (const opt of opts) {
                     sel.value = opt.value;
                     sel.dispatchEvent(new Event('change', { bubbles: true }));
                     sel.dispatchEvent(new Event('input', { bubbles: true }));
-                    await new Promise(r => setTimeout(r, 900));
+                    await new Promise(r => setTimeout(r, 1000));
 
                     const legendaCores = lerLegendaAtual();
+                    let amostraDebug = null;
 
                     mapaObj.eachLayer(layer => {
                         try {
@@ -633,19 +691,38 @@ async def executar_rpa_compesa():
                                     }
                                 }
 
-                                const corRaw = (layer.options && layer.options.fillColor) ? layer.options.fillColor : '';
+                                const computedFill = layer._path ? window.getComputedStyle(layer._path).fill : '';
+                                const corRaw = (layer.options && layer.options.fillColor) ||
+                                               (layer._path && layer._path.getAttribute('fill')) ||
+                                               computedFill ||
+                                               (layer.options && layer.options.color) || '';
                                 const corHex = normalizarCor(corRaw);
-                                const rotuloLegenda = legendaCores[corHex] || '';
-                                const rotuloTooltip = extrairValorDoTooltip(tooltipTxt, nomeMun, opt.text);
 
-                                const valorCenario = rotuloLegenda || rotuloTooltip || props[opt.value] || props.status || props.situacao || corHex || 'Sem dados';
+                                const rotuloLegenda = buscarRotuloPorCor(corHex, legendaCores);
+                                const rotuloProps = extrairDeProperties(props, opt.value, opt.text);
+                                const rotuloTooltip = (tooltipTxt || popupTxt || '').replace(nomeMun, '').replace(/^[:\\-–|\\s]+/, '').trim();
+
+                                const valorCenario = rotuloLegenda || rotuloProps || rotuloTooltip || corHex || 'Sem dados';
+
+                                if (!amostraDebug) {
+                                    amostraDebug = {
+                                        municipio: nomeMun,
+                                        corHex: corHex,
+                                        legendaCapturada: legendaCores,
+                                        propsKeys: Object.keys(props),
+                                        propsAmostra: props,
+                                        tooltip: tooltipTxt,
+                                        popup: popupTxt,
+                                        resultadoFinal: valorCenario
+                                    };
+                                }
 
                                 municipiosData[key].properties[opt.text] = valorCenario;
                                 if (corHex) {
                                     municipiosData[key].properties[opt.text + ' (Cor)'] = corHex;
                                 }
-                                if (tooltipTxt && tooltipTxt !== nomeMun) {
-                                    municipiosData[key].properties[opt.text + ' (Detalhe)'] = tooltipTxt;
+                                if ((tooltipTxt || popupTxt) && (tooltipTxt || popupTxt) !== nomeMun) {
+                                    municipiosData[key].properties[opt.text + ' (Detalhe)'] = tooltipTxt || popupTxt;
                                 }
                             } else if (tipoGeom === 'LineString' || tipoGeom === 'MultiLineString') {
                                 const assinatura = opt.text + '|' + JSON.stringify(geo.geometry.coordinates).slice(0, 120);
@@ -672,6 +749,8 @@ async def executar_rpa_compesa():
                             }
                         } catch (e) {}
                     });
+
+                    debugCamadas[opt.text] = amostraDebug;
                 }
 
                 const features = Object.values(municipiosData)
@@ -689,7 +768,8 @@ async def executar_rpa_compesa():
                     tabela_pontos: pontosOverlays.map(f => f.properties),
                     tabela_linhas: linhasOverlays.map(f => f.properties),
                     camadas_lista: opts.map(o => o.text),
-                    total_camadas: opts.length
+                    total_camadas: opts.length,
+                    debug_camadas: debugCamadas
                 };
             }
             """

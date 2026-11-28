@@ -792,24 +792,24 @@ if (file.exists(caminho_pam)) {
       cod_municipio  = as.character(ibge7),
       nm_municipio   = as.character(unidade_geografica),
       ano            = as.numeric(ano),
-      val_prod_reais = as.numeric(valor_producao_reais),
+      agri_valor_producao = as.numeric(valor_producao_reais),
       area_colh      = as.numeric(area_colhida_ha),
       area_plan      = as.numeric(area_plantada_ha),
       rend_ha        = ifelse(
         !is.na(rendimento_economico_ha) & rendimento_economico_ha > 0,
         as.numeric(rendimento_economico_ha),
-        ifelse(!is.na(area_colh) & area_colh > 0, val_prod_reais / area_colh, NA_real_)
+        ifelse(!is.na(area_colh) & area_colh > 0, agri_valor_producao / area_colh, NA_real_)
       )
     ) %>%
-    select(cod_municipio, nm_municipio, ano, val_prod_reais, area_colh, area_plan, rend_ha) %>%
+    select(cod_municipio, nm_municipio, ano, agri_valor_producao, area_colh, area_plan, rend_ha) %>%
     pivot_longer(
-      cols = c(val_prod_reais, area_colh, area_plan, rend_ha),
+      cols = c(agri_valor_producao, area_colh, area_plan, rend_ha),
       names_to = "ind_raw",
       values_to = "indicador"
     ) %>%
     mutate(
       nm_indicador = case_when(
-        ind_raw == "val_prod_reais" ~ "Valor da Produção Agrícola (R$)",
+        ind_raw == "agri_valor_producao" ~ "Valor da Produção Agrícola (R$)",
         ind_raw == "area_colh"      ~ "Área Agrícola Colhida (ha)",
         ind_raw == "area_plan"      ~ "Área Agrícola Plantada (ha)",
         ind_raw == "rend_ha"        ~ "Rendimento Econômico Agrícola (R$/ha)"
@@ -847,7 +847,7 @@ if (file.exists(caminho_ppm_pec)) {
     ) %>%
     mutate(
       nm_indicador = case_when(
-        ind_raw == "ppm_efetivo_rebanho" ~ "Efetivo Total dos Rebanhos (Cabeças)",
+        ind_raw == "ppm_rebanho_total" ~ "Efetivo Total dos Rebanhos (Cabeças)",
         ind_raw == "ppm_valor_origem"  ~ "Valor da Produção de Origem Animal (R$)"
       ),
       indicador      = as.character(round(indicador, 2)),
@@ -905,22 +905,22 @@ if (file.exists(caminho_sicor)) {
       cod_municipio  = as.character(ibge7),
       nm_municipio   = str_to_title(as.character(municipio)),
       ano            = as.numeric(ano),
-      cred_valor     = as.numeric(valor_total_financiado),
+      credito_valor     = as.numeric(valor_total_financiado),
       cred_contratos = as.numeric(qtd_operacoes),
       cred_custeio   = as.numeric(valor_custeio),
       cred_invest    = as.numeric(valor_investimento),
       cred_comerc   = as.numeric(valor_comercializacao),
       cred_indust    = as.numeric(valor_industrializacao)
     ) %>%
-    select(cod_municipio, nm_municipio, ano, cred_valor, cred_contratos, cred_custeio, cred_invest) %>%
+    select(cod_municipio, nm_municipio, ano, credito_valor, cred_contratos, cred_custeio, cred_invest) %>%
     pivot_longer(
-      cols = c(cred_valor, cred_contratos, cred_custeio, cred_invest),
+      cols = c(credito_valor, cred_contratos, cred_custeio, cred_invest),
       names_to = "ind_raw",
       values_to = "indicador"
     ) %>%
     mutate(
       nm_indicador = case_when(
-        ind_raw == "cred_valor"     ~ "Crédito Rural Total - SICOR (R$)",
+        ind_raw == "credito_valor"     ~ "Crédito Rural Total - SICOR (R$)",
         ind_raw == "cred_contratos" ~ "Contratos de Crédito Rural - SICOR (Qtd.)",
         ind_raw == "cred_custeio"   ~ "Crédito Rural - Custeio (R$)",
         ind_raw == "cred_invest"    ~ "Crédito Rural - Investimento (R$)",
@@ -1095,8 +1095,8 @@ if (file.exists(caminho_cozinhas)) {
     ) %>%
     filter(
       !is.na(cod_municipio),
-      str_starts(cod_municipio, "26"),
-      str_to_lower(status_funcionamento) == "implantado em funcionamento"
+      str_starts(cod_municipio, "26")
+      #str_to_lower(status_funcionamento) == "implantado em funcionamento"
     )
   
   # Consolida por município garantindo 0 para municípios sem equipamento
@@ -1128,7 +1128,7 @@ caminho_cofin <- file.path(dir_json_raw, "ppcof_co_financiamento.json")
 if (file.exists(caminho_cofin)) {
   nm_inv_cofin <- obter_nm_indicador_dic(
     "total_cofinanciamento",
-    "Cofinanciamento Estadual - Valor Pago (R$)"
+    "Cofinanciamento Social"
   )
   
   # Função auxiliar para normalizar nomes de municípios no cruzamento
@@ -1163,7 +1163,7 @@ if (file.exists(caminho_cofin)) {
     filter(!is.na(cod_municipio), str_starts(cod_municipio, "26")) %>%
     group_by(cod_municipio, ano) %>%
     summarise(
-      val_cofin = sum(val_pago_num, na.rm = TRUE),
+      val_cofin = sum(val_valid_num, na.rm = TRUE),
       .groups = "drop"
     )
   
@@ -1214,8 +1214,7 @@ df_indicadores_empilhados <- bind_rows(
   df_carac_ibge_tse_long,
   df_maes_long,
   df_pcp_long,
-  df_cozinhas_long,
-  df_cofin_long
+  df_cozinhas_long
 ) %>%
   mutate(
     # Limpa espaços/pontos e garante sempre os 6 primeiros dígitos

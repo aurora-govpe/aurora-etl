@@ -60,7 +60,7 @@ rotinas <- list(
   mensal = c(
     'rpa/rpa_compesa.py',
     'rpa/rpa_anac_dados_estatisticos.py',
-    'rpa/rpa_apac_reservatorios',
+    'rpa/rpa_apac_reservatorios.py',
     'etl_apac.py',
     'etl_pac.R',
     'rais/etl_rais_tecnologia.R',
@@ -74,15 +74,16 @@ rotinas <- list(
     'economia/etl_empresas.R',
     'economia/etl_credito_rural.R',
     'economia/etl_turismo_iatur.R',
+    'economia/etl_estiagem_agricola_lspa.R',
     'municipios/etl_mvi_cvp_muni.R',
-    'municipios/etl_caracter_mun.R',
     'municipios/atualizar_gestores_brasilapi.R',
     'municipios/etl_caracterizacao_ibge_tse.R', 
+    'municipios/etl_caracter_mun.R',
     'municipios/etl_ficha_municipal.R',
-    'municipios/etl_indicadores_regioes_pe.R',
     'municipios/etl_indicadores_ufs.R',
     'agua/etl_adutoras.R',
-    'municipios/etl_consorcios_pernambuco.R'
+    'municipios/etl_consorcios_pernambuco.R',
+    'municipios/etl_indicadores_regioes_pe.R'
     #'municipios/etl_converter_rds_para_parquet.R'
   ),
   
@@ -101,7 +102,7 @@ rotinas <- list(
     'economia/etl_pam.R',
     'economia/etl_ppm.R',
     'economia/etl_aquicultura.R',
-    'meio ambiente/etl_agricultura_sidra.R',
+    'economia/etl_agricultura_sidra.R',
     'municipios/etl_indicadores_regioes_br.R',
     'municipios/etl_urbanizacao.R',
     'municipios/etl_demografia_pe.R',
