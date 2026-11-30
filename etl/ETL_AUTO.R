@@ -22,7 +22,7 @@ periodicidade <- "diario"  # Altere conforme necessário
 rotinas <- list(
   
   testes = c(
-    'rpa/rpa_compesa.py'
+    'rpa/agua/rpa_compesa.py'
   ),
   
   # ROTINA PADRÃO (DIA A DIA)
@@ -47,9 +47,9 @@ rotinas <- list(
   
   # ROTINAS SEMANAIS
   semanal = c(
-    'rpa/rpa_emendas.py',
-    'rpa/rpa_cadunico.py',
-    'rpa/rpa_ppcof.py',
+    'rpa/fiscal/rpa_emendas.py',
+    'rpa/social/rpa_cadunico.py',
+    'rpa/fiscal/rpa_ppcof.py',
     'municipios/etl_vulnerabilidade_social.R',
     'etl_cozinhas.R',
     'R/gerador_pdfs.R',
@@ -58,9 +58,9 @@ rotinas <- list(
   
   # ROTINAS MENSAIS
   mensal = c(
-    'rpa/rpa_compesa.py',
-    'rpa/rpa_anac_dados_estatisticos.py',
-    'rpa/rpa_apac_reservatorios.py',
+    'rpa/agua/rpa_compesa.py',
+    'rpa/transporte/rpa_anac_dados_estatisticos.py',
+    'rpa/agua/rpa_apac_reservatorios.py',
     'etl_apac.py',
     'etl_pac.R',
     'rais/etl_rais_tecnologia.R',
@@ -147,12 +147,17 @@ tictoc::tic('Tempo ETL total')
 python_exec <- "python" # Altere para o caminho do seu venv se necessário
 
 for (script in fila_execucao) {
-  # Prioriza o caminho dentro de pasta_scripts; faz fallback para a raiz (ex: R/gerador_pdfs.R)
-  caminho_candidato <- if (pasta_scripts == ".") script else file.path(pasta_scripts, script)
-  caminho <- if (file.exists(caminho_candidato)) caminho_candidato else script
+  # Resolução do caminho (prioriza pasta_scripts, raiz e diretório pai)
+  candidatos <- c(
+    if (pasta_scripts == ".") script else file.path(pasta_scripts, script),
+    script,
+    file.path("..", script)
+  )
+  candidatos_existentes <- candidatos[file.exists(candidatos)]
+  caminho <- if (length(candidatos_existentes) > 0) candidatos_existentes[1] else candidatos[1]
   
   if (!file.exists(caminho)) {
-    stop(glue::glue("❌ Arquivo não localizado: {caminho_candidato} (nem em {script}). Abortando pipeline."))
+    stop(glue::glue("❌ Arquivo não localizado: {script} (testados: {paste(candidatos, collapse = ', ')}). Abortando pipeline."))
   }
   
   cat(glue::glue("\n🔧 Executando: {caminho}...\n"))

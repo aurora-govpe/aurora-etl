@@ -21,6 +21,10 @@ periodicidade <- "diario"  # Altere conforme necessário
 # DICA: Use caminhos relativos à pasta_scripts (ou à raiz do projeto, se fora de etl/)
 rotinas <- list(
   
+  testes = c(
+    'rpa/rpa_compesa.py'
+  ),
+  
   # ROTINA PADRÃO (DIA A DIA)
   diario = c(
     'etl_00_iniciativas_global.R',
@@ -29,6 +33,7 @@ rotinas <- list(
     'etl_03_iniciativas_ipa_sepe.R',
     'etl_04_seduh.R',
     'etl_05_iniciativas_join.R',
+    'generate_estradas_json.py',
     'fiscal/etl_emendas.R',
     'fiscal/etl_op_cred.R',
     'fiscal/etl_execucao_bdpe.R', 
@@ -44,6 +49,7 @@ rotinas <- list(
   semanal = c(
     'rpa/rpa_emendas.py',
     'rpa/rpa_cadunico.py',
+    'rpa/rpa_ppcof.py',
     'municipios/etl_vulnerabilidade_social.R',
     'etl_cozinhas.R',
     'R/gerador_pdfs.R',
@@ -54,18 +60,31 @@ rotinas <- list(
   mensal = c(
     'rpa/rpa_compesa.py',
     'rpa/rpa_anac_dados_estatisticos.py',
+    'rpa/rpa_apac_reservatorios.py',
+    'etl_apac.py',
     'etl_pac.R',
-    'comex/etl_comex.R',
     'rais/etl_rais_tecnologia.R',
+    # Economia, Emprego, Comércio e Finanças
+    'economia/etl_caged.R',
+    'economia/etl_pix.R',
+    'economia/etl_estban_credito.R',
+    'economia/etl_comex_ncm.R',
+    'economia/etl_pmc.R',
+    'economia/etl_pim.R',
+    'economia/etl_empresas.R',
+    'economia/etl_credito_rural.R',
+    'economia/etl_turismo_iatur.R',
+    'economia/etl_estiagem_agricola_lspa.R',
     'municipios/etl_mvi_cvp_muni.R',
-    'municipios/etl_turismo_iatur.R',
-    'municipios/etl_caracter_mun.R',
     'municipios/atualizar_gestores_brasilapi.R',
     'municipios/etl_caracterizacao_ibge_tse.R', 
+    'municipios/etl_caracter_mun.R',
     'municipios/etl_ficha_municipal.R',
-    'empresas/etl_empresas.R',
     'municipios/etl_indicadores_ufs.R',
-    'R/gerador_pdfs.R'
+    'agua/etl_adutoras.R',
+    'municipios/etl_consorcios_pernambuco.R',
+    'municipios/etl_indicadores_regioes_pe.R'
+    #'municipios/etl_converter_rds_para_parquet.R'
   ),
   
   # ROTINAS BIMESTRAIS
@@ -80,12 +99,21 @@ rotinas <- list(
   
   # ROTINAS ANUAIS / SOB DEMANDA
   anual = c(
-    'meio ambiente/etl_agricultura_sidra.R',
+    'economia/etl_pam.R',
+    'economia/etl_ppm.R',
+    'economia/etl_aquicultura.R',
+    'economia/etl_agricultura_sidra.R',
     'municipios/etl_indicadores_regioes_br.R',
     'municipios/etl_urbanizacao.R',
     'municipios/etl_demografia_pe.R',
     'municipios/etl_indicadores_ibge_sidra.R',
-    'municipios/etl_deficit_hab_fjp.R'
+    'municipios/etl_deficit_hab_fjp.R', 
+    'demografia/etl_indicadores_demograficos.R',
+    'demografia/etl_indicadores_demograficos_rd.R',
+    'regic/regic_main.R',
+    'regic/etl_mapa_rede_regic.R',
+    'municipios/etl_matriz_desenvolvimento_regional.R',
+    'economia/etl_infocom_servicos.R'
   ),
   
   # ROTINAS DE SERVIDOR / ESPECIAIS

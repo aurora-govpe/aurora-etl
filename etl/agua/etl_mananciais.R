@@ -47,11 +47,13 @@ arquivo_csv_reservatorios <- file.path(
 
 # Caminho do RPA
 candidatos_rpa <- c(
+  "rpa/agua/rpa_apac_reservatorios.py",
+  "../../rpa/agua/rpa_apac_reservatorios.py",
+  "../rpa/agua/rpa_apac_reservatorios.py",
   "etl/rpa/rpa_apac_reservatorios.py",
-  "../rpa/rpa_apac_reservatorios.py",
   "rpa_apac_reservatorios.py",
-  file.path(getwd(), "etl/rpa/rpa_apac_reservatorios.py"),
-  "C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/etl/rpa/rpa_apac_reservatorios.py"
+  file.path(getwd(), "rpa/agua/rpa_apac_reservatorios.py"),
+  "C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/rpa/agua/rpa_apac_reservatorios.py"
 )
 
 caminho_rpa <- candidatos_rpa[file.exists(candidatos_rpa)][1]
