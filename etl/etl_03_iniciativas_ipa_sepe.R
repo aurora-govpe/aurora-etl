@@ -103,7 +103,8 @@ df_sepe <- df_sepe_raw %>%
   ) %>%
   
   # Filtro inicial de processo
-  filter(!status_processo %in% c("OS emitida")) %>%
+  filter(!etapa_fase %in% c("OS emitida"), 
+         papel_na_sepe == "Condução pela SEPE") %>%
   
   # Mapeamento e Normalização do Órgão/Secretaria
   mutate(
@@ -131,9 +132,9 @@ df_sepe <- df_sepe_raw %>%
     
     # Normalização de Status de Engenharia / Projeto
     status = case_when(
-      status_processo %in% c("Enviado à CEHAB", "OS emitida", "Publicado") ~ "Concluída",
-      status_processo %in% c("A iniciar", "Em análise", "Em revisão") ~ "A iniciar",
-      status_processo %in% c("Em elaboração do projeto") ~ "Em execução",
+      etapa_fase %in% c("Enviado à CEHAB", "OS emitida", "Publicado") ~ "Concluída",
+      etapa_fase %in% c("A iniciar", "Em análise", "Em revisão") ~ "A iniciar",
+      etapa_fase %in% c("Em elaboração do projeto") ~ "Em execução",
       TRUE ~ "A iniciar"
     ),
     
@@ -147,7 +148,7 @@ df_sepe <- df_sepe_raw %>%
   # Regra de Negócio: Exclui creches com OS emitida ou Publicado para evitar dupla contagem com outras bases
   filter(
     !(iniciativa_estrategica == "CRIAÇÃO DE 60 MIL VAGAS EM CRECHES E PRÉ-ESCOLA" & 
-        status_processo %in% c("OS emitida", "Publicado"))
+        etapa_fase %in% c("OS emitida", "Publicado"))
   ) %>%
   
   # Construção dos Campos Finais de Interface
