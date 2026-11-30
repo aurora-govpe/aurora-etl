@@ -1,4 +1,5 @@
 # bibliotecas ----
+# devtools::install_github("StrategicProjects/condepe-r")
 library(condepe)
 library(sf)
 
