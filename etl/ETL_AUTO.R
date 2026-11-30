@@ -22,7 +22,7 @@ periodicidade <- "diario"  # Altere conforme necessário
 rotinas <- list(
   
   testes = c(
-    'rpa/agua/rpa_compesa.py'
+    'mapas/etl_terras_indigenas.R'
   ),
   
   # ROTINA PADRÃO (DIA A DIA)
@@ -82,6 +82,7 @@ rotinas <- list(
     'municipios/etl_ficha_municipal.R',
     'municipios/etl_indicadores_ufs.R',
     'agua/etl_adutoras.R',
+    'agua/etl_mananciais.R',
     'municipios/etl_consorcios_pernambuco.R',
     'municipios/etl_indicadores_regioes_pe.R'
     #'municipios/etl_converter_rds_para_parquet.R'
@@ -113,7 +114,8 @@ rotinas <- list(
     'regic/regic_main.R',
     'regic/etl_mapa_rede_regic.R',
     'municipios/etl_matriz_desenvolvimento_regional.R',
-    'economia/etl_infocom_servicos.R'
+    'economia/etl_infocom_servicos.R',
+    'mapas/etl_terras_indigenas.R'
   ),
   
   # ROTINAS DE SERVIDOR / ESPECIAIS
