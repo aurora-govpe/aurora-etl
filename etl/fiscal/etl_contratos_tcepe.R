@@ -1,4 +1,4 @@
-﻿# pacotes ----
+# pacotes ----
 library(BigDataPE)
 library(data.table)
 library(DBI)

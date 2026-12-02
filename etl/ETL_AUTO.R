@@ -62,6 +62,7 @@ rotinas <- list(
     'rpa/transporte/rpa_anac_dados_estatisticos.py',
     'rpa/agua/rpa_apac_reservatorios.py',
     'etl_apac.py',
+    'mapas/etl_equipamentos_recursos.R',
     'etl_pac.R',
     'rais/etl_rais_tecnologia.R',
     # Economia, Emprego, Comércio e Finanças
@@ -113,7 +114,9 @@ rotinas <- list(
     'regic/regic_main.R',
     'regic/etl_mapa_rede_regic.R',
     'municipios/etl_matriz_desenvolvimento_regional.R',
-    'economia/etl_infocom_servicos.R'
+    'economia/etl_infocom_servicos.R',
+    'mapas/etl_territorios_regioes.R',
+    'mapas/etl_vias.R'
   ),
   
   # ROTINAS DE SERVIDOR / ESPECIAIS

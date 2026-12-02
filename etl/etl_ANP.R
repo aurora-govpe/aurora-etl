@@ -1,4 +1,4 @@
-﻿# pacotes ----
+# pacotes ----
 library(dplyr)
 library(lubridate)
 library(stringr)

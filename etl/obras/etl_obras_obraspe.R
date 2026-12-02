@@ -1,8 +1,9 @@
-﻿# versão jdbc
+# versão jdbc
 # pacotes ----
 library(arrow)
 library(BigDataPE)
 library(DBI)
+library(dplyr)
 library(glue)
 library(janitor)
 library(lubridate)
@@ -11,7 +12,8 @@ library(stringr)
 
 # utils ----
 parse_br <- function(x) {
-  parse_number(x, locale = locale(decimal_mark = ",", grouping_mark = "."))
+  if (is.numeric(x)) return(as.numeric(x))
+  parse_number(as.character(x), locale = locale(decimal_mark = ",", grouping_mark = "."))
 }
 
 # setup ----
@@ -19,11 +21,40 @@ options(java.parameters = "-Xmx4g")
 library(rJava)
 library(RJDBC)
 
-config_path <- file.path("data", "config.yml")
+# paths ----
+caminhos_paths <- c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")
+for (p in caminhos_paths) {
+  if (file.exists(p)) {
+    source(p)
+    break
+  }
+}
+
+if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
+if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
+
+dir_obras <- file.path(DIR_RAW_AURORA, "obras")
+if (!dir.exists(dir_obras)) dir.create(dir_obras, recursive = TRUE, showWarnings = FALSE)
+
+config_candidates <- c(
+  file.path(DIR_RAW_AURORA, "config.yml"),
+  file.path(DIR_OUT_AURORA, "config.yml"),
+  file.path("data", "config.yml"),
+  "config.yml"
+)
+config_path <- config_candidates[file.exists(config_candidates)][1]
+
+jar_candidates <- c(
+  file.path(DIR_RAW_AURORA, "trino-jdbc-468.jar"),
+  file.path(DIR_OUT_AURORA, "trino-jdbc-468.jar"),
+  file.path("data", "trino-jdbc-468.jar"),
+  "trino-jdbc-468.jar"
+)
+jar_path <- jar_candidates[file.exists(jar_candidates)][1]
 
 config_bdpe <- config::get('bdpe', file = config_path)
 
-drv <- JDBC(driverClass = "io.trino.jdbc.TrinoDriver", classPath = "data/trino-jdbc-468.jar")
+drv <- JDBC(driverClass = "io.trino.jdbc.TrinoDriver", classPath = jar_path)
 
 url <- glue("jdbc:trino://{config_bdpe$db_host}:{config_bdpe$db_port}?SSL=true&user={config_bdpe$db_user}&password={config_bdpe$db_pass}")
 
@@ -54,7 +85,7 @@ obras_obraspe <- tryCatch(
       "Carregando versão local de backup..."
     )
     
-    obras_obraspe <- read_parquet("data/obras/obras_obraspe.parquet")
+    obras_obraspe <- read_parquet(file.path(dir_obras, "obras_obraspe.parquet"), mmap = FALSE)
   }
 )
 
@@ -84,14 +115,14 @@ contratos_obraspe <- tryCatch(
       "Carregando versão local de backup..."
     )
     
-    contratos_obraspe <- read_parquet("data/obras/contratos_obraspe.parquet")
+    contratos_obraspe <- read_parquet(file.path(dir_obras, "contratos_obraspe.parquet"), mmap = FALSE)
   }
 )
 
 contratos_obraspe %>% glimpse()
 
 contratos_obraspe %>% 
-  write_parquet('data/obras/contratos_obraspe.parquet')
+  write_parquet(file.path(dir_obras, 'contratos_obraspe.parquet'))
 
 ## servicos_obraspe ----
 tictoc::tic("tempo_servicos_obraspe_jdbc")
@@ -117,29 +148,33 @@ servicos_obraspe <- tryCatch(
       "Carregando versão local de backup..."
     )
     
-    servicos_obraspe <- read_parquet("data/obras/servicos_obraspe.parquet")
+    servicos_obraspe <- read_parquet(file.path(dir_obras, "servicos_obraspe.parquet"), mmap = FALSE)
   }
 )
 
 servicos_obraspe %>% glimpse()
 
 servicos_obraspe %>% 
-  write_parquet('data/obras/servicos_obraspe.parquet')
+  write_parquet(file.path(dir_obras, 'servicos_obraspe.parquet'))
 
 # enriquecimento ----
+cols_contratos <- c(
+  "numero_contrato", "sigla_orgao", "nome_orgao", "nome_fornecedor", 
+  "cnpj_fornecedor", "situacao_contrato", "obra_paralisada", "motivo_paralizacao"
+)
+
 obras_obraspe_2 <- obras_obraspe %>%
+  select(-any_of(cols_contratos)) %>%
   left_join(
     contratos_obraspe %>%
-      select(
-        id_contrato, numero_contrato, sigla_orgao, nome_orgao, nome_fornecedor, cnpj_fornecedor, situacao_contrato, obra_paralisada, motivo_paralizacao
-      ),
+      select(id_contrato, any_of(cols_contratos)),
     by = 'id_contrato'
   ) %>%
   # 1. Tratar textos vazios para NA
   mutate(across(where(is.character), ~ na_if(trimws(.), ""))) %>%
   
-  # 2. Converter datas (formato DD/MM/AAAA)
-  mutate(across(starts_with("data_"), dmy)) %>%
+  # 2. Converter datas (formato DD/MM/AAAA se for texto)
+  mutate(across(starts_with("data_"), ~ if (inherits(., "Date") || inherits(., "POSIXt")) as.Date(.) else dmy(.))) %>%
   
   # 3. Converter valores monetários e percentuais para numérico
   mutate(across(c(starts_with("valor_"), percentual_medido_obra), parse_br)) %>%
@@ -175,8 +210,8 @@ obras_obraspe_2 %>%
     id_obra, id_contrato, sigla_orgao, descricao_obra, municipio_obra
   ) %>%
   writexl::write_xlsx(
-  'data/obras/obras_obraspe.xlsx'
+  file.path(dir_obras, 'obras_obraspe.xlsx')
 )
 
 obras_obraspe_2 %>% 
-  write_parquet('data/obras/obras_obraspe.parquet')
+  write_parquet(file.path(dir_obras, 'obras_obraspe.parquet'))

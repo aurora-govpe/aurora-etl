@@ -1,4 +1,4 @@
-﻿# pacotes ----
+# pacotes ----
 library(dplyr)
 library(googledrive)
 library(mapgl)

@@ -1,4 +1,4 @@
-﻿# pacotes ----
+# pacotes ----
 library(arrow)
 library(BigDataPE)
 library(data.table)

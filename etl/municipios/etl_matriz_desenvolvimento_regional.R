@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # etl/municipios/etl_matriz_desenvolvimento_regional.R
 # ==============================================================================
 # Objetivo: Construir a Matriz de Indicadores de Planejamento e Desenvolvimento

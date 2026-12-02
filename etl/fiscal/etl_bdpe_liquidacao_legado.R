@@ -1,4 +1,4 @@
-﻿# versão jdbc ----
+# versão jdbc ----
 library(BigDataPE)
 library(DBI)
 library(glue)

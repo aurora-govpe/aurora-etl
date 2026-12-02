@@ -1,4 +1,4 @@
-﻿# Script para consolidar arquivos de UI em um único TXT
+# Script para consolidar arquivos de UI em um único TXT
 library(dplyr)
 library(purrr)
 

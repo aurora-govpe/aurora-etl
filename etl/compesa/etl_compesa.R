@@ -1,4 +1,4 @@
-﻿# ---- 1. SETUP & EXTRAÇÃO ----
+# ---- 1. SETUP & EXTRAÇÃO ----
 # Instale o pacote se necessário: install.packages("jsonlite")
 library(tidyverse)
 library(readxl)

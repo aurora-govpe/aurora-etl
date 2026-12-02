@@ -1,9 +1,10 @@
 # ==============================================================================
-# ETL MANANCIAIS / RESERVATÓRIOS DE PERNAMBUCO (APAC / SIRH)
+# ETL EQUIPAMENTOS E RECURSOS DE PERNAMBUCO (PONTOS / LAT-LONG)
 # ==============================================================================
-# Este script lê os dados brutos de reservatórios e bacias da APAC,
-# verifica a atualização prévia (disparando o RPA se necessário),
-# e consolida em GeoJSON e RDS/Parquet padronizados no Aurora.
+# Consolida a extração e exportação em GeoJSON (EPSG:4326) das camadas vetoriais
+# pontuais (latitude/longitude) de Pernambuco na camada de saída do Aurora:
+#   1. Mananciais / Reservatórios (APAC / SIRH) -> mananciais_pernambuco.geojson
+#                                               -> apac_reservatorios.geojson
 # ==============================================================================
 
 suppressPackageStartupMessages({
@@ -35,11 +36,14 @@ for (p in caminhos_paths) {
 if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
 if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
 
-dir_apac_raw <- file.path(DIR_RAW_AURORA, "apac")
 dir_geojson_out <- file.path(DIR_OUT_AURORA, "geojson")
 dir.create(dir_geojson_out, recursive = TRUE, showWarnings = FALSE)
 
-# 2. Verificação de atualização dos dados brutos e chamada do RPA ----
+# ==============================================================================
+# 2. MANANCIAIS / RESERVATÓRIOS DE PERNAMBUCO (APAC / SIRH)
+# ==============================================================================
+dir_apac_raw <- file.path(DIR_RAW_AURORA, "apac")
+
 arquivo_csv_reservatorios <- file.path(
   dir_apac_raw,
   "Reservatório_monitorado_sirh_views_sde_view_reservatorio_monitorado_gov_dash6_Events.csv"
@@ -78,10 +82,10 @@ if (!file.exists(arquivo_csv_reservatorios)) {
 if (precisa_atualizar && !is.na(caminho_rpa) && file.exists(caminho_rpa)) {
   python_bin <- Sys.which("python")
   if (python_bin == "") python_bin <- "python"
-  
+
   message(glue("🚀 Disparando RPA: {caminho_rpa}"))
   status_rpa <- system2(python_bin, args = c(shQuote(caminho_rpa)))
-  
+
   if (status_rpa == 0) {
     message("✅ RPA executado com sucesso!")
   } else {
@@ -89,7 +93,7 @@ if (precisa_atualizar && !is.na(caminho_rpa) && file.exists(caminho_rpa)) {
   }
 }
 
-# 3. Leitura e processamento dos reservatórios / mananciais ----
+# Leitura e processamento dos reservatórios / mananciais
 if (!file.exists(arquivo_csv_reservatorios)) {
   stop(glue("Arquivo bruto não encontrado após tentativa de atualização: {arquivo_csv_reservatorios}"))
 }
@@ -125,24 +129,24 @@ df_mananciais <- df_raw %>%
     situacao          = str_squish(coalesce(situacao, "")),
     usoprincipal      = str_squish(coalesce(usoprincipal, "Abastecimento")),
     tipobarragem      = str_squish(coalesce(tipobarragem, "")),
-    
+
     capacidade        = as.numeric(coalesce(capacidade, 0)),
     volumeatual       = as.numeric(coalesce(volumeatual, 0)),
     per_volume        = round(as.numeric(coalesce(per_volume, 0)), 2),
     cota_atual        = as.numeric(coalesce(cota_atual, 0)),
-    
+
     capacidade_hm3    = round(capacidade / 1e6, 2),
     volumeatual_hm3   = round(volumeatual / 1e6, 2),
-    
+
     data_cota_formatada = if_else(
       !is.na(data_cota) & data_cota > 0,
       format(as_datetime(data_cota / 1000, tz = "America/Recife"), "%d/%m/%Y"),
       ""
     ),
-    
-    faixa_cor = coalesce(faixa_cores[faixa], "#94a3b8"),
+
+    faixa_cor    = coalesce(faixa_cores[faixa], "#94a3b8"),
     faixa_rotulo = coalesce(faixa_rotulos[faixa], faixa),
-    
+
     detalhe_tooltip = glue(
       "<b>{nome_reservatorio}</b><br/>",
       "📍 {nome_municipio} (Bacia: {baciahidrografica})<br/>",
@@ -153,30 +157,30 @@ df_mananciais <- df_raw %>%
     )
   )
 
-# 4. Converter para objeto espacial sf (EPSG:4326) ----
+# Converter para objeto espacial sf (EPSG:4326)
 sf_mananciais <- st_as_sf(
   df_mananciais,
   coords = c("longitude", "latitude"),
-  crs = 4326,
+  crs    = 4326,
   remove = FALSE # mantém colunas latitude e longitude nos atributos
 )
 
-# 5. Exportar GeoJSON ----
-destinos_geojson <- c(
+# Exportar GeoJSON
+destinos_mananciais <- c(
   file.path(dir_geojson_out, "mananciais_pernambuco.geojson"),
   file.path(dir_geojson_out, "apac_reservatorios.geojson")
 )
 
-for (destino in destinos_geojson) {
+for (destino in destinos_mananciais) {
   st_write(
-    obj = sf_mananciais,
-    dsn = destino,
-    driver = "GeoJSON",
+    obj        = sf_mananciais,
+    dsn        = destino,
+    driver     = "GeoJSON",
     delete_dsn = TRUE,
-    quiet = TRUE
+    quiet      = TRUE
   )
   tamanho_kb <- round(file.info(destino)$size / 1024, 1)
-  message(glue("✅ GeoJSON exportado com sucesso: {destino} ({nrow(sf_mananciais)} registros, {tamanho_kb} KB)"))
+  message(glue("✅ Mananciais exportados: {destino} ({nrow(sf_mananciais)} registros, {tamanho_kb} KB)"))
 }
 
-message("🎉 ETL de Mananciais concluído com sucesso!")
+message("🎉 ETL de Equipamentos e Recursos concluído com sucesso!")
