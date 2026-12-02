@@ -20,41 +20,17 @@ arquivos <- c(
   # Pastas Gerais
   
   "json",
-  "geojson",
-  
-  "geojson/pe_municipios.geojson",
 
   # Aurora Sistema & Metadados
-  "aurora_system.sqlite",
+  "aurora_system.sqlite"
 
-  # Aurora Municípios - Dados Fiscais, Sociais e Painéis
-  "base_painel.json",
-  "consorcios_pe.json",
-  "estradas_pe.json",
-  "df_cozinhas.json",
-  "df_maes.json",
-  "ppcof_co_financiamento.json",
-  "df_ivcad_pe.json",
-  "capacidade_pagamento_capag.json",
+  # "capacidade_pagamento_capag.json", (NAO LOCALIZADO)
 
-  # Aurora Municípios - Recursos Hídricos & APAC
-  "json/apac_resumo_estadual.json",
-  "geojson/apac_reservatorios.geojson",
-  "geojson/apac_bacias_hidrograficas.geojson",
-
-  # Aurora Municípios - COMPESA & Segurança Hídrica
-  "json/compesa_plano_investimentos.json",
-  "json/compesa_projetos_clean.json",
-  "json/compesa_desembolso_rel.json",
-  "json/compesa_municipios_rel.json",
-  "geojson/mapa_compesa_todas_camadas.geojson",
-  "geojson/adutoras_pernambuco.geojson"
 )
 
 ## GEOJSON ESPECÍFICOS --------------------------------------------------------
 arquivos_geojson <- c(
-  "geojson/empresas_municipios_pe.geojson",
-  "geojson/mapa_compesa_todas_camadas.geojson"
+  "geojson"
 )
 
 ## PARQUET -------------------------------------------------------------------
