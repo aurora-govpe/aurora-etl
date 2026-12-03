@@ -310,6 +310,16 @@ df_redes_tematicas_pe <- df_fluxos_pe %>%
     peso_geral, 
     starts_with("peso_")
   ) %>%
+  # Acrescenta indicadores percentuais comparáveis (0% a 100%) sem remover os absolutos
+  mutate(
+    pct_peso_geral = round((peso_geral / 10) * 100, 2),
+    pct_intensidade_geral = round((rowSums(across(starts_with("peso_") & !matches("^peso_geral$")), na.rm = TRUE) / 30) * 100, 2),
+    across(
+      starts_with("peso_") & !matches("^peso_geral$"),
+      ~ round((.x / 3) * 100, 2),
+      .names = "pct_{.col}"
+    )
+  ) %>%
   arrange(desc(peso_geral))
 
 df_redes_tematicas_pe %>%

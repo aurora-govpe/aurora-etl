@@ -37,6 +37,8 @@ if (file.exists("R/paths.R")) {
   source("paths.R")
 } else if (file.exists("../R/paths.R")) {
   source("../R/paths.R")
+} else if (file.exists("../../R/paths.R")) {
+  source("../../R/paths.R")
 } else if (file.exists("etl/paths.R")) {
   source("etl/paths.R")
 }
@@ -106,6 +108,60 @@ df_arranjos <- readxl::read_excel(caminho_temp_arranjos) %>%
     cadeias_produtivas         = `Cadeias produtivas`
   )
 
+## 3.5 Biomas, Semiárido e Hierarquia REGIC
+caminho_biomas   <- file.path(DIR_OUT_AURORA, "geojson/biomas_pernambuco.geojson")
+caminho_semi     <- file.path(DIR_OUT_AURORA, "geojson/semiarido_pernambuco.geojson")
+caminho_regic    <- file.path(DIR_OUT_AURORA, "parquet/regic_pe_main.parquet")
+caminho_arranjos <- file.path(DIR_OUT_AURORA, "parquet/arranjos_populacionais_pe.parquet")
+
+for (arq_req in c(caminho_biomas, caminho_semi, caminho_regic, caminho_arranjos)) {
+  if (!file.exists(arq_req)) {
+    cli_abort("Base territorial obrigatória não encontrada: {.path {arq_req}}")
+  }
+}
+
+# Bioma predominante por município (interseção espacial com biomas_pernambuco.geojson)
+biomas_sf <- sf::st_read(caminho_biomas, quiet = TRUE) %>%
+  sf::st_transform(4326) %>%
+  sf::st_make_valid()
+
+mun_geom_tmp <- dados_geo_pe %>%
+  select(ibge7) %>%
+  sf::st_transform(4326) %>%
+  sf::st_make_valid()
+
+s2_anterior <- sf::sf_use_s2()
+sf::sf_use_s2(FALSE)
+inter_biomas <- suppressWarnings(
+  sf::st_intersection(mun_geom_tmp, biomas_sf %>% select(name_biome))
+)
+sf::sf_use_s2(TRUE)
+inter_biomas <- sf::st_make_valid(inter_biomas)
+inter_biomas$area_bioma_m2 <- as.numeric(sf::st_area(inter_biomas))
+sf::sf_use_s2(s2_anterior)
+
+df_bioma_mun <- inter_biomas %>%
+  sf::st_drop_geometry() %>%
+  group_by(ibge7, name_biome) %>%
+  summarise(area_bioma_m2 = sum(area_bioma_m2, na.rm = TRUE), .groups = "drop") %>%
+  group_by(ibge7) %>%
+  arrange(desc(area_bioma_m2)) %>%
+  summarise(bioma = first(name_biome), .groups = "drop")
+
+# Delimitação oficial do Semiárido (IBGE / semiarido_pernambuco.geojson)
+semiarido_codes <- sf::st_read(caminho_semi, quiet = TRUE) %>%
+  sf::st_drop_geometry() %>%
+  pull(code_muni) %>%
+  as.character() %>%
+  unique()
+
+# Hierarquia Urbana REGIC (IBGE) com fallback de arranjos populacionais
+df_regic_main <- arrow::read_parquet(caminho_regic) %>%
+  transmute(ibge7 = as.character(name), hierarquia = as.character(hierarquia))
+
+df_arranjos_pop <- arrow::read_parquet(caminho_arranjos) %>%
+  transmute(ibge7 = as.character(cod_ibge), cod_arranjo = as.character(cod_arranjo))
+
 # ------------------------------------------------------------------------------
 # 4. ENRIQUECIMENTO DA MALHA
 # ------------------------------------------------------------------------------
@@ -124,9 +180,19 @@ df_area_simples <- dados_area_pe %>%
 
 ## 4.3 Consolidação dos atributos na base geoespacial
 df_demografia_pe <- dados_geo_pe %>%
+  mutate(ibge7 = as.character(ibge7)) %>%
   left_join(df_pop_recente, by = "ibge7") %>%
   left_join(df_area_simples, by = "ibge7") %>%
   left_join(df_arranjos, by = "Região de Desenvolvimento") %>%
+  left_join(df_bioma_mun, by = "ibge7") %>%
+  left_join(df_regic_main, by = "ibge7") %>%
+  left_join(df_arranjos_pop, by = "ibge7") %>%
+  left_join(df_regic_main %>% rename(hierarquia_arranjo = hierarquia), by = c("cod_arranjo" = "ibge7")) %>%
+  mutate(
+    aridez           = if_else(ibge7 %in% semiarido_codes, "Semiárido", "Não Semiárido"),
+    hierarquia_regic = coalesce(hierarquia, hierarquia_arranjo, "Centro Local")
+  ) %>%
+  select(-hierarquia, -cod_arranjo, -hierarquia_arranjo) %>%
   rename(
     municipio                     = `Município`,
     regiao_de_desenvolvimento     = `Região de Desenvolvimento`,
@@ -138,24 +204,12 @@ df_demografia_pe <- dados_geo_pe %>%
 cli_alert_success("Base demográfica consolidada ({nrow(df_demografia_pe)} municípios).")
 
 # ------------------------------------------------------------------------------
-# 5. ESTRUTURAÇÃO PLANA E LEVEZA PARA O FRONTEND
+# 5. ESTRUTURAÇÃO TABULAR E LEVEZA PARA O PARQUET
 # ------------------------------------------------------------------------------
-# Simplifica malha com preservação de topologia
-df_demografia_pe_simples <- df_demografia_pe %>%
-  ms_simplify(keep = 0.05, keep_shapes = TRUE)
-
-# Gera GeoJSON individual de cada município como texto puro
-geojson_features <- sapply(1:nrow(df_demografia_pe_simples), function(i) {
-  gj_raw <- geojsonsf::sf_geojson(df_demografia_pe_simples[i, ])
-  parsed <- jsonlite::fromJSON(gj_raw, simplifyVector = FALSE)
-  as.character(jsonlite::toJSON(parsed$features[[1]], auto_unbox = TRUE))
-})
-
-# Converte em data frame puro sem geometria sf
-df_demografia_pe_plano <- sf::st_drop_geometry(df_demografia_pe_simples)
-df_demografia_pe_plano$geojson_feature <- geojson_features
-df_demografia_pe_plano$cod_ibge        <- df_demografia_pe_plano$ibge6
-class(df_demografia_pe_plano)          <- "data.frame"
+# Converte em data frame puro 100% tabular (geometrias permanecem nos .geojson estáticos)
+df_demografia_pe_plano <- sf::st_drop_geometry(df_demografia_pe)
+df_demografia_pe_plano$cod_ibge <- df_demografia_pe_plano$ibge6
+class(df_demografia_pe_plano)   <- "data.frame"
 
 # ------------------------------------------------------------------------------
 # 6. EXPORTAÇÃO LOCAL UNIFICADA (DIR_OUT_AURORA & DIR_RAW_AURORA)

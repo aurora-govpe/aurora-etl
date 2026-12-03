@@ -46,6 +46,7 @@ if (file.exists("R/paths.R")) {
 }
 
 path_indicadores_parquet <- file.path(DIR_OUT_AURORA, "parquet/df_indicadores.parquet")
+path_metadados_parquet   <- file.path(DIR_OUT_AURORA, "parquet/metadados_indicadores_mun.parquet")
 path_demografia_parquet  <- file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet")
 path_populacao_rds       <- file.path(DIR_OUT_AURORA, "populacao_mun.rds")
 path_etes_xlsx           <- file.path(DIR_RAW_AURORA, "educacao/CEB/etes_municipios_pe.xlsx")
@@ -53,6 +54,9 @@ path_etes_xlsx           <- file.path(DIR_RAW_AURORA, "educacao/CEB/etes_municip
 # Fallback se arquivos estiverem em diretórios alternativos
 if (!file.exists(path_indicadores_parquet)) {
   path_indicadores_parquet <- "C:/dados/aurora/parquet/df_indicadores.parquet"
+}
+if (!file.exists(path_metadados_parquet)) {
+  path_metadados_parquet <- "C:/dados/aurora/parquet/metadados_indicadores_mun.parquet"
 }
 
 dir_out_educacao <- file.path(DIR_OUT_AURORA, "educacao")
@@ -99,6 +103,19 @@ df_ind_raw <- arrow::read_parquet(path_indicadores_parquet) %>%
   mutate(
     ibge6 = substr(as.character(cod_municipio), 1, 6)
   )
+
+if (file.exists(path_metadados_parquet)) {
+  df_meta_ind <- arrow::read_parquet(path_metadados_parquet) %>%
+    select(sigla_indicador, any_of(c("grupo", "nm_fantasia"))) %>%
+    filter(!is.na(sigla_indicador)) %>%
+    distinct(sigla_indicador, .keep_all = TRUE)
+
+  df_ind_raw <- df_ind_raw %>%
+    select(-any_of(c("grupo", "nm_fantasia"))) %>%
+    left_join(df_meta_ind, by = "sigla_indicador")
+} else {
+  stop("Arquivo de metadados não encontrado para enriquecer 'grupo': ", path_metadados_parquet)
+}
 
 cat("   -> Total de registros na base bruta:", nrow(df_ind_raw), "\n")
 

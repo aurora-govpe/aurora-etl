@@ -131,7 +131,10 @@ if (file.exists(path_fluxos)) {
       destino, destino_nome, destino_uf, destino_lon, destino_lat,
       tipo_fluxo,
       peso_geral,
-      starts_with("peso_")
+      starts_with("peso_"),
+      any_of("pct_peso_geral"),
+      any_of("pct_intensidade_geral"),
+      starts_with("pct_peso_")
     )
   
   temp_pqt <- file.path(dir_out, "parquet/regic_pe_fluxos_temp.parquet")

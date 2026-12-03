@@ -94,13 +94,14 @@ cli_alert_success("Dicionário de indicadores carregado ({nrow(lista_de_indicado
 # ------------------------------------------------------------------------------
 # 4.1 DICIONÁRIO TERRITORIAL: REGIÕES DE DESENVOLVIMENTO (RD - PERNAMBUCO)
 # ------------------------------------------------------------------------------
-# 1. Busca os 185 registros oficiais diretamente na API do IBGE (UF 26 = PE)
-
-df_rd_pe <- readxl::read_xlsx(file.path(DIR_RAW_AURORA, "traducao.xlsx")) %>%
-  mutate(cod_municipio = substr(str_trim(as.character(codibge)), 1, 6), 
-         nm_municipio_oficial = ppv_municipio, 
-         rd = regiao_desenvolvimento) %>%
-  select(cod_municipio, nm_municipio_oficial, rd)
+# 1. Carrega os 185 municípios oficiais e suas RDs a partir da base demográfica canônica
+df_rd_pe <- arrow::read_parquet(file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet")) %>%
+  transmute(
+    cod_municipio        = substr(str_trim(as.character(ibge6)), 1, 6),
+    nm_municipio_oficial = as.character(municipio),
+    rd                   = as.character(regiao_de_desenvolvimento)
+  ) %>%
+  distinct(cod_municipio, .keep_all = TRUE)
 
 # ------------------------------------------------------------------------------
 # 5. EXTRAÇÃO E TRATAMENTO TEMÁTICO
@@ -905,12 +906,12 @@ if (file.exists(caminho_sicor)) {
       cod_municipio  = as.character(ibge7),
       nm_municipio   = str_to_title(as.character(municipio)),
       ano            = as.numeric(ano),
-      credito_valor     = as.numeric(valor_total_financiado),
+      credito_valor  = as.numeric(valor_total_financiado),
       cred_contratos = as.numeric(qtd_operacoes),
-      cred_custeio   = as.numeric(valor_custeio),
-      cred_invest    = as.numeric(valor_investimento),
-      cred_comerc   = as.numeric(valor_comercializacao),
-      cred_indust    = as.numeric(valor_industrializacao)
+      cred_custeio   = if ("valor_custeio" %in% names(.)) as.numeric(valor_custeio) else NA_real_,
+      cred_invest    = if ("valor_investimento" %in% names(.)) as.numeric(valor_investimento) else NA_real_,
+      cred_comerc    = if ("valor_comercializacao" %in% names(.)) as.numeric(valor_comercializacao) else NA_real_,
+      cred_indust    = if ("valor_industrializacao" %in% names(.)) as.numeric(valor_industrializacao) else NA_real_
     ) %>%
     select(cod_municipio, nm_municipio, ano, credito_valor, cred_contratos, cred_custeio, cred_invest) %>%
     pivot_longer(
@@ -918,6 +919,7 @@ if (file.exists(caminho_sicor)) {
       names_to = "ind_raw",
       values_to = "indicador"
     ) %>%
+    filter(!is.na(indicador)) %>%
     mutate(
       nm_indicador = case_when(
         ind_raw == "credito_valor"     ~ "Crédito Rural Total - SICOR (R$)",
@@ -1292,21 +1294,31 @@ readr::write_rds(df_indicadores_final, file.path(DIR_OUT_AURORA, "df_indicadores
 readr::write_rds(df_indicadores_empilhados, file.path(dir_raw_ibge, "df_indicadores_empilhados.rds"))
 cli_alert_success("Bases RDS salvas em {.path {DIR_OUT_AURORA}}.")
 
-# --- 8.2 Parquet Oficial dos Apps ---
+# --- 8.2 Parquet Oficial dos Apps (Tabela Fato Enxuta - sem textos longos repetidos) ---
+cols_descritivas_redundantes <- c(
+  "formula_katex", "interpretacao", "impacto_planejamento",
+  "direcao_desejavel", "limiar_corte", "hiperlink", "hiperlink2",
+  "coleta", "nm_municipio_oficial", "nm_fantasia", "grupo",
+  "subdimensao", "eixo", "natureza"
+)
+
+df_indicadores_parquet <- df_indicadores_final %>%
+  select(-any_of(cols_descritivas_redundantes))
+
 caminho_parquet_out <- file.path(dir_parquet_out, "df_indicadores.parquet")
 arrow::write_parquet(
-  df_indicadores_final,
+  df_indicadores_parquet,
   caminho_parquet_out, 
   compression = "snappy"
 )
 
 # Cópia defensiva em raw/indicadores
 arrow::write_parquet(
-  df_indicadores_final,
+  df_indicadores_parquet,
   file.path(dir_raw_indicadores, "df_indicadores.parquet"), 
   compression = "snappy"
 )
-cli_alert_success("Arquivo Parquet oficial salvo em {.path {caminho_parquet_out}}.")
+cli_alert_success("Arquivo Parquet oficial enxuto salvo em {.path {caminho_parquet_out}} ({ncol(df_indicadores_parquet)} colunas).")
 
 cli_alert_success("Processamento de etl_caracter_mun.R concluído com sucesso!")
 
@@ -1324,7 +1336,7 @@ meta_mun_normalizado <- lista_de_indicadores %>%
 
 cols_esperadas_mun <- c(
   "sigla_indicador", "nm_indicador", "nm_fantasia",
-  "fonte", "hiperlink", "grupo", "eixo", "tipo", "polaridade", "clp",
+  "fonte", "hiperlink", "hiperlink2", "coleta", "grupo", "eixo", "tipo", "polaridade", "clp",
   "subdimensao", "natureza", "formula_katex",
   "interpretacao", "limiar_corte", "direcao_desejavel", "impacto_planejamento"
 )
@@ -1337,7 +1349,14 @@ for (col in cols_esperadas_mun) {
 
 df_meta_mun_limpo <- meta_mun_normalizado %>%
   filter(!is.na(sigla_indicador) | !is.na(nm_indicador)) %>%
-  mutate(across(all_of(cols_esperadas_mun), ~ na_if(str_trim(as.character(.)), "")))
+  mutate(across(all_of(cols_esperadas_mun), ~ na_if(str_trim(as.character(.)), ""))) %>%
+  mutate(cd_indicador = coalesce(sigla_indicador, nm_indicador), .before = 1) %>%
+  distinct(cd_indicador, .keep_all = TRUE)
+
+# Exporta também tabela tabular única por indicador em Parquet (metadados)
+caminho_meta_parquet <- file.path(dir_parquet_out, "metadados_indicadores_mun.parquet")
+arrow::write_parquet(df_meta_mun_limpo, caminho_meta_parquet, compression = "snappy")
+cli_alert_success("Metadados Parquet dos municípios salvos em {.path {caminho_meta_parquet}} ({nrow(df_meta_mun_limpo)} indicadores).")
 
 lista_metadados_mun <- list()
 
@@ -1355,7 +1374,8 @@ for (i in seq_len(nrow(df_meta_mun_limpo))) {
   
   # Objeto principal com todos os metadados
   item_meta <- list(
-    cd_indicador       = coalesce(row$sigla_indicador, row$nm_indicador),
+    cd_indicador       = row$cd_indicador,
+    sigla_indicador    = row$sigla_indicador,
     nm_indicador       = row$nm_indicador,
     nm_fantasia        = row$nm_fantasia,
     eixo               = row$eixo,
@@ -1367,6 +1387,8 @@ for (i in seq_len(nrow(df_meta_mun_limpo))) {
     clp                = row$clp,
     fonte              = row$fonte,
     hiperlink          = row$hiperlink,
+    hiperlink2         = row$hiperlink2,
+    coleta             = row$coleta,
     formula_katex      = row$formula_katex,
     referencia_analise = ref_analise
   ) %>%

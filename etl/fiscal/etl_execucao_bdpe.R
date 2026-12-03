@@ -40,6 +40,10 @@ if (file.exists("R/paths.R")) {
   source("../paths.R")
 } else if (file.exists("etl/paths.R")) {
   source("etl/paths.R")
+} else if (file.exists("../../R/paths.R")) {
+  source("../../R/paths.R")
+} else if (file.exists("../../etl/paths.R")) {
+  source("../../etl/paths.R")
 }
 
 # Fallbacks defensivos
@@ -87,8 +91,19 @@ config_path <- if (file.exists(file.path(DIR_RAW_AURORA, "config.yml"))) {
 
 config_bdpe <- config::get("bdpe", file = config_path)
 
-jar_path <- file.path(DIR_RAW_AURORA, "trino-jdbc-453.jar")
-if (!file.exists(jar_path)) jar_path <- "trino-jdbc-453.jar"
+jar_candidatos <- c(
+  file.path(DIR_RAW_AURORA, "trino-jdbc-468.jar"),
+  file.path(DIR_OUT_AURORA, "trino-jdbc-468.jar"),
+  file.path(DIR_RAW_AURORA, "trino-jdbc-453.jar"),
+  file.path(DIR_OUT_AURORA, "trino-jdbc-453.jar"),
+  "trino-jdbc-468.jar",
+  "trino-jdbc-453.jar"
+)
+jar_path <- jar_candidatos[file.exists(jar_candidatos)][1]
+if (is.na(jar_path)) {
+  stop("Driver JDBC do Trino (trino-jdbc-468.jar / trino-jdbc-453.jar) não encontrado em: ",
+       paste(unique(dirname(jar_candidatos)), collapse = ", "))
+}
 
 drv <- JDBC(driverClass = "io.trino.jdbc.TrinoDriver", classPath = jar_path)
 url <- glue("jdbc:trino://{config_bdpe$db_host}:{config_bdpe$db_port}?SSL=true&user={config_bdpe$db_user}&password={config_bdpe$db_pass}")
