@@ -176,6 +176,7 @@ traducao_fonte_23 <- readxl::read_excel(file.path(DIR_BASE, "traducao_fonte_sint
 
 # Preparação base antes da divisão por período
 execucao_base_filtrada <- execucao_bdpe_2 %>% 
+  select(-any_of("fonte_sintetica_nome")) %>% # <-- Remove a coluna pré-existente para evitar .x e .y
   mutate(fonte_sintetica_cod = as.numeric(fonte_sintetica_cod)) %>% 
   filter(mes != 99)
 
