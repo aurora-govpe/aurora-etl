@@ -72,7 +72,7 @@ rotinas <- list(
     'economia/etl_pmc.R',
     'economia/etl_pim.R',
     'economia/etl_empresas.R',
-    'economia/etl_credito_rural.R',
+    # 'economia/etl_credito_rural.R',
     'economia/etl_turismo_iatur.R',
     'economia/etl_estiagem_agricola_lspa.R',
     'municipios/etl_mvi_cvp_muni.R',
