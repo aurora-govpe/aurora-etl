@@ -1,4 +1,4 @@
-﻿library(tidyverse)
+library(tidyverse)
 library(googledrive)
 library(ibger)
 library(openxlsx2)

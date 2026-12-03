@@ -1,4 +1,4 @@
-﻿library(arrow)
+library(arrow)
 library(readxl)
 library(dplyr)
 library(purrr)

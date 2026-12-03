@@ -1,4 +1,4 @@
-﻿# Instale os pacotes caso não tenha: 
+# Instale os pacotes caso não tenha: 
 # install.packages(c("readxl", "dplyr", "tidyr", "stringr"))
 
 library(arrow)

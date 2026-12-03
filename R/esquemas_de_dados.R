@@ -1,4 +1,4 @@
-﻿secretarias <- tibble(
+secretarias <- tibble(
   nome = c(
     "Companhia Estadual de Habitação e Obras",
     "Pernambuco Participações e Investimentos S/A",

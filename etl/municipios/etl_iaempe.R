@@ -1,4 +1,4 @@
-﻿library(aws.s3)
+library(aws.s3)
 OPTS <- list(base_url = "s3.pe.gov.br", region = "", url_style = "path",
              key = Sys.getenv("IAEMPE_S3_KEY"), secret = Sys.getenv("IAEMPE_S3_SECRET"))
 

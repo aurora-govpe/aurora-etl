@@ -1,4 +1,4 @@
-﻿# bibliotecas ----
+# bibliotecas ----
 library(dplyr)
 library(glue)
 library(googledrive)
