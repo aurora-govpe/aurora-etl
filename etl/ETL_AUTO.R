@@ -118,7 +118,8 @@ rotinas <- list(
     'municipios/etl_matriz_desenvolvimento_regional.R',
     'economia/etl_infocom_servicos.R',
     'mapas/etl_territorios_regioes.R',
-    'mapas/etl_vias.R'
+    'mapas/etl_vias.R', 
+    'educacao/etl_etes_municipios.R'
   ),
   
   # ROTINAS DE SERVIDOR / ESPECIAIS
