@@ -78,6 +78,7 @@ liquidacao_convenios <- open_dataset(raw_path("efisco", "liquidacao_bdpe.parquet
   )
 
 liquidacao_convenios %>% count(grdesp_cd)
+liquidacao_convenios %>% count(modalidade_aplicacao, modalidade_despesa_cod)
 
 cli_process_done()
 cli_alert_success("{nrow(liquidacao_convenios)} linhas consolidadas em {.val liquidacao_convenios}")
