@@ -200,6 +200,11 @@ liquidacao_bdpe <- liquidacao_2026_bdpe %>%
 
 liquidacao_bdpe %>% glimpse()
 
+liquidacao_bdpe %>%
+  write_parquet(
+    file.path(DIR_RAW_AURORA, 'efisco/liquidacao_bdpe.parquet')
+  )
+
 ## contratos ----
 dados_contratos <- read.csv2(
   file.path(DIR_RAW_AURORA, "efisco/contratos/EF_CONTRATO_v4.csv"),
