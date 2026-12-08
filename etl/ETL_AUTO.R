@@ -53,8 +53,8 @@ rotinas <- list(
     'rpa/fiscal/rpa_ppcof.py',
     'municipios/etl_vulnerabilidade_social.R',
     'etl_cozinhas.R',
-    'R/gerador_pdfs.R',
-    'mulungu/ETL_AUTO_MULUNGU.R'
+    'R/gerador_pdfs.R'
+    #'mulungu/ETL_AUTO_MULUNGU.R'
   ),
   
   # ROTINAS MENSAIS
