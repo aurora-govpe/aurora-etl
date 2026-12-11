@@ -25,6 +25,14 @@ if (file.exists("R/paths.R")) {
   source("etl/paths.R")
 }
 
+if (file.exists("R/garage_s3.R")) {
+  source("R/garage_s3.R")
+} else if (file.exists("../R/garage_s3.R")) {
+  source("../R/garage_s3.R")
+} else if (file.exists("../../R/garage_s3.R")) {
+  source("../../R/garage_s3.R")
+}
+
 dir_out <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora"
 
 # Leitura dos programas finalísticos da planilha de cadastro
@@ -230,16 +238,19 @@ bridge_iniciativa_convenio <- dados_iniciativas_2 %>%
   distinct()
 
 # 3. Exportação dos arquivos finais
-dados_convenios_despesa_consolidado %>%
-  write_parquet(file.path(dir_out, 'dados_convenios_despesa.parquet'))
+out_conv_desp <- file.path(dir_out, 'dados_convenios_despesa.parquet')
+out_emendas   <- file.path(dir_out, 'dados_emendas.parquet')
+out_dim_inic  <- file.path(dir_out, 'dim_iniciativas.parquet')
+out_bridge    <- file.path(dir_out, 'bridge_iniciativa_convenio.parquet')
 
-dados_emendas %>% 
-  write_parquet(file.path(dir_out, 'dados_emendas.parquet'))
+dados_convenios_despesa_consolidado %>% write_parquet(out_conv_desp)
+dados_emendas %>% write_parquet(out_emendas)
+dim_iniciativas %>% write_parquet(out_dim_inic)
+bridge_iniciativa_convenio %>% write_parquet(out_bridge)
 
-# Exporta a Dimensão Iniciativas
-dim_iniciativas %>%
-  write_parquet(file.path(dir_out, 'dim_iniciativas.parquet'))
-
-# Exporta a Tabela Ponte
-bridge_iniciativa_convenio %>%
-  write_parquet(file.path(dir_out, 'bridge_iniciativa_convenio.parquet'))
+with_garage_tunnel({
+  purrr::walk(
+    list(out_conv_desp, out_emendas, out_dim_inic, out_bridge),
+    ~ s3_sync_up(.x)
+  )
+})

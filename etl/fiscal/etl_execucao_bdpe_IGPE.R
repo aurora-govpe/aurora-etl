@@ -40,6 +40,14 @@ if (file.exists("R/paths.R")) {
   source("etl/paths.R")
 }
 
+if (file.exists("R/garage_s3.R")) {
+  source("R/garage_s3.R")
+} else if (file.exists("../R/garage_s3.R")) {
+  source("../R/garage_s3.R")
+} else if (file.exists("../../R/garage_s3.R")) {
+  source("../../R/garage_s3.R")
+}
+
 # Fallbacks defensivos para execuções avulsas
 if (!exists("DIR_ETL"))        DIR_ETL        <- getwd()
 if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- file.path(DIR_ETL, "data")
@@ -270,6 +278,24 @@ readr::write_rds(orcamento_bdpe_vf, file.path(DIR_RDS_OUT, "orcamento_bdpe.rds")
 
 readr::write_rds(execucao_bdpe_vf,  file.path(DIR_ORC_RDS_OUT, "execucao_bdpe.rds"))
 readr::write_rds(orcamento_bdpe_vf, file.path(DIR_ORC_RDS_OUT, "orcamento_bdpe.rds"))
+
+with_garage_tunnel({
+  purrr::walk(
+    list(
+      file.path(DIR_EFISCO_PARQUET_RAW, "execucao_bdpe.parquet"),
+      file.path(DIR_EFISCO_RDS_RAW, "execucao_bdpe.rds"),
+      file.path(DIR_PARQUET_OUT, "execucao_bdpe.parquet"),
+      file.path(DIR_PARQUET_OUT, "orcamento_bdpe.parquet"),
+      file.path(DIR_ORC_PARQUET_OUT, "execucao_bdpe.parquet"),
+      file.path(DIR_ORC_PARQUET_OUT, "orcamento_bdpe.parquet"),
+      file.path(DIR_RDS_OUT, "execucao_bdpe.rds"),
+      file.path(DIR_RDS_OUT, "orcamento_bdpe.rds"),
+      file.path(DIR_ORC_RDS_OUT, "execucao_bdpe.rds"),
+      file.path(DIR_ORC_RDS_OUT, "orcamento_bdpe.rds")
+    ),
+    ~ s3_sync_up(.x)
+  )
+})
 
 cli::cli_alert_success("Bases consolidadas salvas com sucesso em suas respectivas pastas:")
 cli::cli_alert_info("Parquet: {.path {DIR_PARQUET_OUT}} e {.path {DIR_ORC_PARQUET_OUT}}")

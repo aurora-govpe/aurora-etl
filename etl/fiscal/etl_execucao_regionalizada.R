@@ -20,6 +20,15 @@ if (!is.na(path_found)) {
   cli_alert_info("Caminhos carregados de {.path {path_found}}")
 }
 
+garage_candidates <- c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")
+garage_found <- garage_candidates[file.exists(garage_candidates)][1]
+if (!is.na(garage_found)) source(garage_found)
+
+with_garage_tunnel({
+  try(s3_ensure_local(raw_path("efisco", "liquidacao_bdpe.parquet")), silent = TRUE)
+  try(s3_ensure_local("C:/dados/dados brutos/aurora/efisco/cache_cnpj_rfb.parquet"), silent = TRUE)
+})
+
 dir_base <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora"
 dir_out_parquet <- file.path(dir_base, "parquet")
 
@@ -269,6 +278,19 @@ write_parquet(
   file.path(dir_out_parquet, "efisco_bridge_convenio_credor.parquet")
 )
 cli_alert_info("Salvo: efisco_bridge_convenio_credor.parquet ({nrow(bridge_convenio_credor)} linhas)")
+
+with_garage_tunnel({
+  purrr::walk(
+    list(
+      "C:/dados/dados brutos/aurora/efisco/cache_cnpj_rfb.parquet",
+      "C:/dados/dados brutos/aurora/efisco/lista_credor_convenios.xlsx",
+      file.path(dir_out_parquet, "efisco_liquidacao_convenios.parquet"),
+      file.path(dir_out_parquet, "efisco_dim_credor_convenios.parquet"),
+      file.path(dir_out_parquet, "efisco_bridge_convenio_credor.parquet")
+    ),
+    ~ if (file.exists(.x)) s3_sync_up(.x)
+  )
+})
 
 cli_process_done()
 cli_alert_success("ETL finalizado com sucesso!")

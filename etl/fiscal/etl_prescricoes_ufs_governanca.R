@@ -13,7 +13,12 @@ suppressPackageStartupMessages({
 })
 
 # 1. Caminhos ----
-caminho_painel_json <- if (file.exists("C:/dados/aurora/base_painel.json")) {
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+
+caminho_painel_json <- if (exists("DIR_OUT_AURORA") && file.exists(file.path(DIR_OUT_AURORA, "base_painel.json"))) {
+  file.path(DIR_OUT_AURORA, "base_painel.json")
+} else if (file.exists("C:/dados/aurora/base_painel.json")) {
   "C:/dados/aurora/base_painel.json"
 } else if (file.exists("../aurora_fiscal/data/base_painel.json")) {
   "../aurora_fiscal/data/base_painel.json"
@@ -21,12 +26,16 @@ caminho_painel_json <- if (file.exists("C:/dados/aurora/base_painel.json")) {
   "data/base_painel.json"
 }
 
+if (grepl("^(?:[A-Za-z]:/dados|/srv/dados)", caminho_painel_json, ignore.case = TRUE)) {
+  with_garage_tunnel({ try(s3_ensure_local(caminho_painel_json), silent = TRUE) })
+}
+
 caminho_modelos_in <- file.path("data", "predicoes_modelos_ufs.rds")
 dir_out_app <- file.path("..", "aurora_fiscal", "data")
 dir.create(dir_out_app, showWarnings = FALSE, recursive = TRUE)
 
 caminho_json_app <- file.path(dir_out_app, "base_predicoes.json")
-caminho_json_central <- "C:/dados/aurora/json/base_predicoes.json"
+caminho_json_central <- file.path(if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora", "json", "base_predicoes.json")
 
 cat("⚡ Consolidando governança, spending review e todas as 9 arrecadações para as 27 UFs...\n")
 
@@ -368,6 +377,7 @@ cat(sprintf("-> Exportado para a aplicação: %s\n", caminho_json_app))
 
 if (file.exists(dirname(caminho_json_central))) {
   write(json_texto, caminho_json_central)
+  with_garage_tunnel({ s3_sync_up(caminho_json_central) })
   cat(sprintf("-> Exportado para o diretório central: %s\n", caminho_json_central))
 }
 
