@@ -22,8 +22,11 @@ data/
 
 # Chaves, Segredos e Tokens
 *.json
+config.yml
 credentials.yml
 tokens.yml
+.Renviron
+rclone.conf
 
 # Logs e Temporarios
 logs/

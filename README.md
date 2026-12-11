@@ -40,6 +40,7 @@ Se as variáveis não forem informadas, o sistema detecta o SO e aplica os padr�
 Os ETLs (a partir da subpasta `etl/fiscal/`) operam em modo **Local-First + Garage S3** via [`R/garage_s3.R`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/R/garage_s3.R):
 - **Leitura (`s3_ensure_local`):** lê direto do disco se atualizado; baixa do Garage apenas se ausente ou mais novo no remoto (com fallback offline com `warning()` caso já exista cópia local).
 - **Escrita (`s3_sync_up`):** grava localmente e envia a atualização para o bucket `dados` no Garage via túnel SSH automático (`with_garage_tunnel`).
+- **Setup em máquina nova:** siga o passo a passo em [`docs/guia_setup_garage_dev.md`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/docs/guia_setup_garage_dev.md).
 
 ### Fontes do Google Drive (`fiscal`)
 Para desacoplar os scripts R da API do Google Drive/Sheets durante a execução, as planilhas do Drive são espelhadas para `C:\dados\dados brutos\gdrive\fiscal\` e para `raw/gdrive/fiscal/` no Garage usando `rclone` (`remote` `gdrive:` configurado com a conta de serviço).
