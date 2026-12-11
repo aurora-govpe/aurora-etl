@@ -24,11 +24,13 @@ if (file.exists("R/paths.R")) {
   source("../paths.R")
 }
 
-dir_out_fiscal <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "data"
-dir.create(dir_out_fiscal, showWarnings = FALSE, recursive = TRUE)
-dir.create("data", showWarnings = FALSE, recursive = TRUE)
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
 
-caminho_cache_coleta <- file.path("data", "raw_predicoes_ufs.rds")
+dir_out_fiscal <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora"
+dir.create(dir_out_fiscal, showWarnings = FALSE, recursive = TRUE)
+
+caminho_cache_coleta <- file.path(dir_out_fiscal, "raw_predicoes_ufs.rds")
+with_garage_tunnel({ try(s3_ensure_local(caminho_cache_coleta), silent = TRUE) })
 
 cat("⚡ Iniciando coleta de séries mensais das 27 UFs para predições...\n")
 
@@ -142,4 +144,5 @@ objeto_coleta <- list(
 )
 
 saveRDS(objeto_coleta, caminho_cache_coleta)
+with_garage_tunnel({ s3_sync_up(caminho_cache_coleta) })
 cat(sprintf("✅ Coleta de séries das 27 UFs finalizada com sucesso! Arquivo salvo em: %s\n", caminho_cache_coleta))

@@ -24,9 +24,14 @@ if (file.exists("R/paths.R")) {
   source("../paths.R")
 }
 
-caminho_coleta <- file.path("data", "raw_predicoes_ufs.rds")
-caminho_modelos_out <- file.path("data", "predicoes_modelos_ufs.rds")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+
+dir_out_fiscal <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora"
+caminho_coleta <- file.path(dir_out_fiscal, "raw_predicoes_ufs.rds")
+caminho_modelos_out <- file.path(dir_out_fiscal, "predicoes_modelos_ufs.rds")
 dir.create(dirname(caminho_modelos_out), showWarnings = FALSE, recursive = TRUE)
+
+with_garage_tunnel({ try(s3_ensure_local(caminho_coleta), silent = TRUE) })
 
 cat("⚡ Iniciando modelagem preditiva comparativa: Forecast vs. Prophet (Horizonte: 12 meses à frente)...\n")
 
@@ -158,4 +163,5 @@ for (i in seq_len(nrow(tabela_ufs))) {
 }
 
 saveRDS(resultados_predicoes_ufs, caminho_modelos_out)
+with_garage_tunnel({ s3_sync_up(caminho_modelos_out) })
 cat(sprintf("✅ Modelagem de 12 meses para todas as arrecadações concluída!\n   Salvo em: %s\n", caminho_modelos_out))

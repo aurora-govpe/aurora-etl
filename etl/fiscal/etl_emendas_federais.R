@@ -4,6 +4,10 @@ library(stringr)
 library(purrr)
 library(readr)
 
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
+
 # ---------------------------------------------------------
 # 1. Configurações e Credenciais (.Renviron)
 # ---------------------------------------------------------
@@ -192,7 +196,9 @@ if (nrow(df_documentos) > 0) {
 }
 
 # Salva arquivo consolidado formatado para Excel em português (separador ';')
-write_excel_csv2(df_final_detalhado, "emendas_pernambuco_2026_completo.csv")
+out_csv_emendas_fed <- file.path(DIR_OUT_AURORA, "emendas_pernambuco_2026_completo.csv")
+write_excel_csv2(df_final_detalhado, out_csv_emendas_fed)
+with_garage_tunnel({ s3_sync_up(out_csv_emendas_fed) })
 
-cat("Processo finalizado com sucesso. Arquivo 'emendas_pernambuco_2026_completo.csv' gerado.\n")
+cat("Processo finalizado com sucesso. Arquivo gerado em:", out_csv_emendas_fed, "\n")
 glimpse(df_final_detalhado)
