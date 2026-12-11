@@ -23,11 +23,49 @@ AURORA_DATA_DIR="C:/dados/aurora"
 # Para novas plataformas
 ARGOS_RAW_DIR="C:/dados/dados brutos/argos"
 ARGOS_DATA_DIR="C:/dados/argos"
+
+# Garage (S3) via túnel SSH automático
+AWS_AURORA_KEY_ID="sua_key_id"
+AWS_AURORA_ACCESS_KEY="sua_secret_key"
+GARAGE_SSH_HOST="usuario@servidor"
+
+# Opcional (homologação): redireciona escritas para prefixo temporário no Garage
+# GARAGE_SHADOW_PREFIX="tmp/homolog_fiscal"
 ```
 
 Se as variáveis não forem informadas, o sistema detecta o SO e aplica os padrões padrão automaticamente.
 
-## 3. Como Executar
+## 3. Sincronização com Garage (S3) e Google Drive
+
+Os ETLs (a partir da subpasta `etl/fiscal/`) operam em modo **Local-First + Garage S3** via [`R/garage_s3.R`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/R/garage_s3.R):
+- **Leitura (`s3_ensure_local`):** lê direto do disco se atualizado; baixa do Garage apenas se ausente ou mais novo no remoto (com fallback offline com `warning()` caso já exista cópia local).
+- **Escrita (`s3_sync_up`):** grava localmente e envia a atualização para o bucket `dados` no Garage via túnel SSH automático (`with_garage_tunnel`).
+
+### Fontes do Google Drive (`fiscal`)
+Para desacoplar os scripts R da API do Google Drive/Sheets durante a execução, as planilhas do Drive são espelhadas para `C:\dados\dados brutos\gdrive\fiscal\` e para `raw/gdrive/fiscal/` no Garage usando `rclone` (`remote` `gdrive:` configurado com a conta de serviço).
+
+Sempre que uma planilha for atualizada no Google Drive, execute o script automatizado na raiz do repositório (duplo clique ou terminal):
+```bat
+sync_gdrive_fiscal.bat
+```
+Para execução automatizada/agendada (sem `pause` ao final), use:
+```bat
+sync_gdrive_fiscal.bat --no-pause
+```
+> **Agendamento no Windows (opcional):** você pode agendar via Agendador de Tarefas (`schtasks`), por exemplo diariamente às 06:00, executando `sync_gdrive_fiscal.bat --no-pause` antes dos ETLs.
+
+Arquivos espelhados por [`R/sync_gdrive_fiscal.R`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/R/sync_gdrive_fiscal.R):
+
+| Arquivo Local (`C:\dados\dados brutos\gdrive\fiscal\`) | Prefixo no Garage | Script Consumidor |
+| :--- | :--- | :--- |
+| `op_cred.xlsx` | `raw/gdrive/fiscal/op_cred.xlsx` | `etl/fiscal/etl_op_cred.R` |
+| `convenios_receita.xlsx` | `raw/gdrive/fiscal/convenios_receita.xlsx` | `etl/fiscal/etl_convenios_receita.R` |
+| `cota_icms_distribuicao.xlsx` | `raw/gdrive/fiscal/cota_icms_distribuicao.xlsx` | `etl/fiscal/etl_cota_icms.R` |
+| `cota_icms_simulacao.xlsx` | `raw/gdrive/fiscal/cota_icms_simulacao.xlsx` | `etl/fiscal/etl_cota_icms.R` |
+| `emendas_bd_geral.xlsx` | `raw/gdrive/fiscal/emendas_bd_geral.xlsx` | `etl/fiscal/etl_emendas.R` |
+| `liquidacao_gastos.xlsx` | `raw/gdrive/fiscal/liquidacao_gastos.xlsx` | `etl/fiscal/etl_liquidacao_bdpe_geral.R` |
+
+## 4. Como Executar
 
 ### Execução Completa (Pipeline Central)
 Abra o R/RStudio na raiz do projeto e execute:
@@ -46,16 +84,19 @@ source("etl/etl_00_iniciativas_global.R")
 source("etl/fiscal/etl_emendas.R")
 ```
 
-## 4. Estrutura do Repositório
+## 5. Estrutura do Repositório
 
 ```text
 aurora-etl/
 ├── .gitignore               # Protege dados, tokens e temporários
 ├── README.md                # Documentação técnica
 ├── run_pipeline.R           # Ponto de entrada principal
+├── sync_gdrive_fiscal.bat   # Sincronização automática Drive -> Disco -> Garage (fiscal)
 │
 ├── R/                       # Utilitários compartilhados do ETL
 │   ├── paths.R              # Resolução dinâmica de caminhos (Win/Linux)
+│   ├── garage_s3.R          # Cliente Local-First e sync com Garage (S3)
+│   ├── sync_gdrive_fiscal.R # Espelhamento automatizado das fontes Drive de fiscal
 │   ├── utils.R              # Funções utilitárias auxiliares
 │   └── esquemas_de_dados.R  # Esquemas e dicionários estruturados
 │
