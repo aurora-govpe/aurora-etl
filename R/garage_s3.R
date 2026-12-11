@@ -16,42 +16,64 @@ with_garage_tunnel <- function(expr,
                                ssh_host = Sys.getenv("GARAGE_SSH_HOST"),
                                local_port = 3900L,
                                remote_port = 3900L,
-                               timeout_sec = 8) {
+                               timeout_sec = 8,
+                               allow_offline = TRUE) {
   proc <- NULL
   # Se já houver um túnel aberto (ex.: em outro terminal ou execução local no servidor), apenas reutiliza sem matar ao sair
   if (!garage_port_open(local_port)) {
     if (!nzchar(ssh_host)) {
-      stop("Defina GARAGE_SSH_HOST no .Renviron (ex.: usuario@10.238.113.49).")
+      msg <- "GARAGE_SSH_HOST não definido no .Renviron (ex.: usuario@10.238.113.49)."
+      if (isTRUE(allow_offline)) {
+        warning(msg, " Executando em modo local/offline sem sincronização com o Garage.")
+        return(force(expr))
+      }
+      stop(msg)
     }
-    proc <- processx::process$new(
-      command = "ssh",
-      args = c(
-        "-N",
-        "-o", "ExitOnForwardFailure=yes",
-        "-o", "BatchMode=yes",
-        "-L", sprintf("%d:127.0.0.1:%d", local_port, remote_port),
-        ssh_host
-      ),
-      stdout = "|",
-      stderr = "|"
-    )
-    on.exit({
+
+    tunnel_err <- NULL
+    tryCatch({
+      proc <- processx::process$new(
+        command = "ssh",
+        args = c(
+          "-N",
+          "-o", "ExitOnForwardFailure=yes",
+          "-o", "BatchMode=yes",
+          "-L", sprintf("%d:127.0.0.1:%d", local_port, remote_port),
+          ssh_host
+        ),
+        stdout = "|",
+        stderr = "|"
+      )
+      on.exit({
+        if (!is.null(proc) && proc$is_alive()) proc$kill()
+      }, add = TRUE)
+
+      deadline <- Sys.time() + timeout_sec
+      while (!garage_port_open(local_port)) {
+        if (!proc$is_alive()) {
+          err <- paste(proc$read_all_error_lines(), collapse = "\n")
+          stop("Túnel SSH falhou ao iniciar:\n", err)
+        }
+        if (Sys.time() > deadline) {
+          stop("Timeout aguardando túnel SSH na porta ", local_port)
+        }
+        Sys.sleep(0.15)
+      }
+    }, error = function(e) {
+      tunnel_err <<- conditionMessage(e)
+    })
+
+    if (!is.null(tunnel_err)) {
       if (!is.null(proc) && proc$is_alive()) proc$kill()
-    }, add = TRUE)
-    
-    deadline <- Sys.time() + timeout_sec
-    while (!garage_port_open(local_port)) {
-      if (!proc$is_alive()) {
-        err <- paste(proc$read_all_error_lines(), collapse = "\n")
-        stop("Túnel SSH falhou ao iniciar:\n", err)
+      proc <- NULL
+      if (isTRUE(allow_offline)) {
+        warning("Garage indisponível (", tunnel_err, "). Executando em modo local/offline.")
+        return(force(expr))
       }
-      if (Sys.time() > deadline) {
-        stop("Timeout aguardando túnel SSH na porta ", local_port)
-      }
-      Sys.sleep(0.15)
+      stop(tunnel_err)
     }
   }
-  
+
   force(expr)
 }
 
@@ -288,31 +310,45 @@ s3_ensure_local <- function(local_path,
 s3_sync_up <- function(local_path,
                        key = local_to_s3_key(local_path),
                        bucket = "dados",
-                       s3 = garage_s3(),
+                       s3 = NULL,
                        part_mb = 32L,
                        tolerance_sec = 2,
-                       shadow_prefix = Sys.getenv("GARAGE_SHADOW_PREFIX", "")) {
+                       shadow_prefix = Sys.getenv("GARAGE_SHADOW_PREFIX", ""),
+                       allow_offline = TRUE) {
   stopifnot(file.exists(local_path))
   target_key <- s3_apply_shadow_prefix(key, shadow_prefix = shadow_prefix)
 
-  head_info <- s3_head(key = target_key, bucket = bucket, s3 = s3)
-  finfo <- file.info(local_path)
-  local_size <- as.numeric(finfo$size)
-  local_mtime_utc <- as.POSIXct(finfo$mtime, tz = "UTC")
+  sync_res <- tryCatch({
+    if (is.null(s3)) s3 <- garage_s3()
+    head_info <- s3_head(key = target_key, bucket = bucket, s3 = s3)
+    finfo <- file.info(local_path)
+    local_size <- as.numeric(finfo$size)
+    local_mtime_utc <- as.POSIXct(finfo$mtime, tz = "UTC")
 
-  need_upload <- !isTRUE(head_info$exists) ||
-    is.na(head_info$size) ||
-    local_size != head_info$size ||
-    is.na(head_info$last_modified_utc) ||
-    as.numeric(difftime(local_mtime_utc, head_info$last_modified_utc, units = "secs")) > tolerance_sec
+    need_upload <- !isTRUE(head_info$exists) ||
+      is.na(head_info$size) ||
+      local_size != head_info$size ||
+      is.na(head_info$last_modified_utc) ||
+      as.numeric(difftime(local_mtime_utc, head_info$last_modified_utc, units = "secs")) > tolerance_sec
 
-  if (need_upload) {
-    s3_put_file(local_path = local_path, key = target_key, bucket = bucket, s3 = s3, part_mb = part_mb)
-    post_head <- s3_head(key = target_key, bucket = bucket, s3 = s3)
-    if (isTRUE(post_head$exists) && !is.na(post_head$last_modified_utc)) {
-      Sys.setFileTime(local_path, post_head$last_modified_utc)
+    if (need_upload) {
+      s3_put_file(local_path = local_path, key = target_key, bucket = bucket, s3 = s3, part_mb = part_mb)
+      post_head <- s3_head(key = target_key, bucket = bucket, s3 = s3)
+      if (isTRUE(post_head$exists) && !is.na(post_head$last_modified_utc)) {
+        Sys.setFileTime(local_path, post_head$last_modified_utc)
+      }
     }
-  }
+    target_key
+  }, error = function(e) {
+    if (isTRUE(allow_offline)) {
+      warning(
+        "Garage inacessível para upload de '", target_key, "' (", conditionMessage(e),
+        "). Arquivo salvo apenas localmente."
+      )
+      return(NULL)
+    }
+    stop(e)
+  })
 
-  invisible(target_key)
+  invisible(sync_res)
 }
