@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT: EXTRAÇÃO E PROCESSAMENTO DE DADOS - PAC
 # Objetivo: Leitura da base do PAC via Google Sheets, tratamento de valores,
@@ -49,7 +58,7 @@ google_token_hugo <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"
 
 if (file.exists(google_token_hugo)) {
   drive_auth(cache = FALSE, path = google_token_hugo)
-  gs4_auth(path = google_token_hugo, scopes = "https://www.googleapis.com/auth/spreadsheets")
+  # gs4_auth desativado (leitura via Garage/rclone)
   cli_alert_success("Autenticação Google realizada com sucesso via {.path {google_token_hugo}}.")
 } else {
   cli_alert_warning("Credencial do Hugo não encontrada em: {.path {google_token_hugo}}")
@@ -60,10 +69,9 @@ if (file.exists(google_token_hugo)) {
 # ------------------------------------------------------------------------------
 url_pac <- "https://docs.google.com/spreadsheets/d/17JWmV_f5fE3y-mZArg6LRos__FCzTdQEqHTAflJx-a8/edit?gid=801356181#gid=801356181"
 
-dados_pac_raw <- read_sheet(
-  ss    = url_pac, 
-  sheet = "base"
-)
+path_pac_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "pac.xlsx")
+s3_ensure_path(path_pac_xlsx)
+dados_pac_raw <- readxl::read_excel(path = path_pac_xlsx, sheet = "base")
 
 dados_pac <- dados_pac_raw %>%
   janitor::clean_names() %>%
@@ -136,4 +144,15 @@ if (file.exists(path_out_parquet)) {
   cli_alert_success("Arquivo {.file dados_pac.parquet} enviado ao Google Drive com sucesso!")
 } else {
   cli_alert_danger("Arquivo Parquet para upload não localizado em: {.path {path_out_parquet}}")
+}
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_
+    ),
+    since = .garage_t0
+  )
 }

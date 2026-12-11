@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT 02: TRATAMENTO E PROCESSAMENTO DE CONVÊNIOS - SECULT E SEE
 # Objetivo: Importação e padronização dos dados de convênios das secretarias
@@ -109,11 +118,9 @@ if (file.exists(googlesheets_token_path)) {
 url_dados_convenios_educacao <- "https://docs.google.com/spreadsheets/d/18E5lQtemh7-iepWQlWP7AJUAWaPAaogFGaPzH7Ml-mo/edit?gid=1878243986#gid=1878243986"
 
 # 2.2 Importação da Planilha Google Sheets
-dados_convenios_educacao_raw <- read_sheet(
-  ss    = url_dados_convenios_educacao,
-  sheet = "PAINEL COM REPASSE",
-  skip  = 4
-) %>%
+path_conv_edu_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "convenios_educacao.xlsx")
+s3_ensure_path(path_conv_edu_xlsx)
+dados_convenios_educacao_raw <- readxl::read_excel(path = path_conv_edu_xlsx, sheet = "PAINEL COM REPASSE", skip = 4) %>%
   clean_names() %>%
   filter(!is.na(municipio))
 
@@ -296,3 +303,14 @@ jsonlite::write_json(
 )
 
 cli_alert_success("Convênios da Educação (SEE) processados com sucesso ({nrow(dados_convenios_educacao)} registros).")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT 04: HABITAÇÃO E DESENVOLVIMENTO URBANO (SEDUH)
 # Órgãos Atendidos: CEHAB, SEDU, PERPART e SEHAB
@@ -9,10 +18,9 @@
 # ------------------------------------------------------------------------------
 url_dados_cehab <- "https://docs.google.com/spreadsheets/d/1iE3Sl2CTIDH2cbEp4fI4Tqk-dS92pze83RgTmNC5NRI/edit?gid=1983646507#gid=1983646507"
 
-df_cehab_raw <- read_sheet(
-  ss    = url_dados_cehab,
-  sheet = "Principal"
-) %>%
+path_cehab_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "cehab.xlsx")
+s3_ensure_path(path_cehab_xlsx)
+df_cehab_raw <- readxl::read_excel(path = path_cehab_xlsx, sheet = "Principal") %>%
   clean_names()
 
 df_cehab <- df_cehab_raw %>%
@@ -172,7 +180,9 @@ cli_alert_success("Bases da SEDU processadas ({nrow(seduh_df_multi)} registros).
 # ------------------------------------------------------------------------------
 url_dados_perpart <- "https://docs.google.com/spreadsheets/d/1N-y4OfG9OQLspGGKwlFQD2DD1OhLU6zJ1n9oThQxeC0/edit?gid=467727708#gid=467727708"
 
-perpart_df_multi <- read_sheet(ss = url_dados_perpart, sheet = "BASE ANA_NT") %>%
+path_perpart_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "perpart.xlsx")
+s3_ensure_path(path_perpart_xlsx)
+perpart_df_multi <- readxl::read_excel(path = path_perpart_xlsx, sheet = "BASE ANA_NT") %>%
   clean_names() %>%
   select(!starts_with("x")) %>%
   rename(status_detalhado = status) %>%
@@ -320,3 +330,14 @@ cat("✅ Scripts de habitação finalizados\n")
 
 df_regularizacoes_final %>% filter(is.na(ibge7) & !is.na(municipio)) %>% distinct(municipio)
 seduh_sehab_df_multi %>% filter(is.na(ibge7) & !is.na(municipio)) %>% distinct(municipio)
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_
+    ),
+    since = .garage_t0
+  )
+}
