@@ -42,7 +42,7 @@ cat("✅ API Go rodando com sucesso!\n")
 # 2. AUTENTICAÇÃO E PREPARAÇÃO DO NAVEGADOR
 # ==============================================================================
 cat("🔐 Autenticando no Google Drive...\n")
-drive_auth(path = "data/r-sheets-hugo-0788cc358cb5.json")
+drive_auth(path = "data/r-sheets-hugo-5cbf046d3e22.json")
 id_pasta_destino <- as_id("1FJkcgK1iomEZCJ_HnKHzewZZzChCvxe1")
 
 Sys.setenv(CHROMOTE_CHROME_ARGS = "--enable-webgl --use-gl=swiftshader --window-size=1920,1080")

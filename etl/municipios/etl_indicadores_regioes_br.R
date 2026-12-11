@@ -761,7 +761,7 @@ df_indicadores_regioes %>%
 # cli::cli_alert_info("Iniciando exportação para o Google Sheets...")
 # 
 # # 1. Autenticação via Service Account (padrão DIR_RAW_AURORA)
-# google_token_path <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+# google_token_path <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 # 
 # if (file.exists(google_token_path)) {
 #   googlesheets4::gs4_auth(path = google_token_path)

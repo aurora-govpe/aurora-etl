@@ -20,12 +20,12 @@ if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
 if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
 
 # 2. Autenticação via Google Drive ----
-AUTH_PATH <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))) {
-  file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
-} else if (file.exists("data/r-sheets-hugo-0788cc358cb5.json")) {
-  "data/r-sheets-hugo-0788cc358cb5.json"
+AUTH_PATH <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))) {
+  file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
+} else if (file.exists("data/r-sheets-hugo-5cbf046d3e22.json")) {
+  "data/r-sheets-hugo-5cbf046d3e22.json"
 } else {
-  file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+  file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 }
 
 drive_auth(path = AUTH_PATH)

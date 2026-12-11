@@ -51,7 +51,7 @@ if (!exists("DIR_DADOS_AURORA_MUNI"))  DIR_DADOS_AURORA_MUNI  <- DIR_OUT_AURORA
 if (!exists("DIR_DADOS_AURORA"))       DIR_DADOS_AURORA       <- DIR_OUT_AURORA
 
 # Autenticação Google via DIR_RAW_AURORA
-json_auth <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+json_auth <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(json_auth)) {
   drive_auth(path = json_auth)

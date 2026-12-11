@@ -14,7 +14,7 @@ library(janitor)
 if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("paths.R")) source("paths.R") else if (file.exists("../paths.R")) source("../paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
 
 # ---- 2. Autenticação e Configuração ----
-auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))) file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json") else "data/r-sheets-hugo-0788cc358cb5.json"
+auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))) file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json") else "data/r-sheets-hugo-5cbf046d3e22.json"
 if (file.exists(auth_path)) drive_auth(path = auth_path)
 
 pasta_destino <- file.path(DIR_RAW_AURORA, "ibge/regic")

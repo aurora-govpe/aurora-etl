@@ -74,10 +74,10 @@ config_path <- if (file.exists(file.path(DIR_RAW_AURORA, "config.yml"))) {
 config_pcp <- if (!is.null(config_path)) config::get("pcp", file = config_path) else NULL
 
 FOLDER_ID <- "18L56UQcsM5PIzHA_WJMYhexRFctjNwCM"
-AUTH_PATH <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))) {
-  file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+AUTH_PATH <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))) {
+  file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 } else {
-  "data/r-sheets-hugo-0788cc358cb5.json"
+  "data/r-sheets-hugo-5cbf046d3e22.json"
 }
 
 if (file.exists(AUTH_PATH)) {

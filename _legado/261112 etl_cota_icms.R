@@ -11,7 +11,7 @@ library(ggrepel)
 font_add_google(name = "Jost", family = "Jost")
 showtext_auto()
 
-drive_auth(path = "C:/dados/dados brutos/aurora/r-sheets-hugo-0788cc358cb5.json")
+drive_auth(path = "C:/dados/dados brutos/aurora/r-sheets-hugo-5cbf046d3e22.json")
 
 # ==============================================================================
 # 1. DOWNLOAD DOS DOIS ARQUIVOS .XLSX DO GOOGLE DRIVE

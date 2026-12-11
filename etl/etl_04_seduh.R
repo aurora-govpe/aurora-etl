@@ -79,7 +79,7 @@ cli_alert_success("Bases da CEHAB processadas ({nrow(df_cehab)} registros).")
 # 2. SEDUH / SEDU (DESENVOLVIMENTO URBANO)
 # ------------------------------------------------------------------------------
 file_id_sedu <- "1ASShW1mUDfefciQEGth57ZfAdb-UXGqU"
-auth_hugo_path <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+auth_hugo_path <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(auth_hugo_path)) {
   googledrive::drive_auth(path = auth_hugo_path)

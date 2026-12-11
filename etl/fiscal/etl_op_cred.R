@@ -63,10 +63,10 @@ purrr::walk(
 # ------------------------------------------------------------------------------
 # 3. AUTENTICAÇÃO GOOGLE
 # ------------------------------------------------------------------------------
-auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))) {
-  file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))) {
+  file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 } else {
-  "data/r-sheets-hugo-0788cc358cb5.json"
+  "data/r-sheets-hugo-5cbf046d3e22.json"
 }
 
 if (file.exists(auth_path)) {

@@ -50,7 +50,7 @@ dir.create(DIR_OUT_AURORA, recursive = TRUE, showWarnings = FALSE)
 dir.create(dir_parquet_out, recursive = TRUE, showWarnings = FALSE)
 
 # Autenticação Google via Service Account
-json_auth <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+json_auth <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(json_auth)) {
   drive_auth(path = json_auth)

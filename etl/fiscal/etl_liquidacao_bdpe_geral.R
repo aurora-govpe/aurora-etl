@@ -26,7 +26,7 @@ if (file.exists("R/paths.R")) {
 
 # setup ----
 ## google ----
-drive_auth(path = file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))
+drive_auth(path = file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))
 
 id_arquivo_gastos <- "1tQrprso7WxV-g7ITUv2QQFWNil4ORKcWh5ZTNAq-M9w" 
 

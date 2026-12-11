@@ -7,7 +7,7 @@ library(stringr)
 
 # setup ----
 FOLDER_ID <- "1sYxZ4HRCjB8QZtvbjpJ1cymRh7WPyDMt"
-AUTH_PATH <- "data/r-sheets-hugo-0788cc358cb5.json"
+AUTH_PATH <- "data/r-sheets-hugo-5cbf046d3e22.json"
 LOCAL_PATH <- "data/periferias"
 
 # auth ----

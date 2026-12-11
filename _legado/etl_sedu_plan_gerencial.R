@@ -12,7 +12,7 @@ source('scripts/utils.R')
 
 FOLDER_ID <- "1BOKygrvTgeM8UXGVWG-RnWB8esCXZDQU"
 
-AUTH_PATH <- "data/r-sheets-hugo-0788cc358cb5.json"
+AUTH_PATH <- "data/r-sheets-hugo-5cbf046d3e22.json"
 
 gs4_auth(
   path = AUTH_PATH,

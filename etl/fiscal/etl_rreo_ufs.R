@@ -518,7 +518,7 @@ cat("   - JSON:", caminho_painel_json, "\n")
 # 7. Upload para o Google Drive ----
 cat("\n--- Realizando Upload no Google Drive ---\n")
 
-caminho_json_servico <- "data/r-sheets-hugo-0788cc358cb5.json"
+caminho_json_servico <- "data/r-sheets-hugo-5cbf046d3e22.json"
 drive_auth(path = caminho_json_servico)
 
 id_pasta_rreo <- "1vuu4lPZmCrlVSq2vIbwtz4lM_Vhy-pQ3"
