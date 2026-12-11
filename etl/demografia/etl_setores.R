@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ---- 1. Pacotes ----
 # install.packages(c("arrow", "censobr", "cnefetools", "dplyr", "geobr", "purrr", "sf", "stringr"))
 
@@ -69,3 +78,15 @@ st_write(setores_rurais_pe, file.path(pasta_ibge, "setores_rurais_pe_2022.gpkg")
 st_write(setores_urbanos_pe, file.path(pasta_ibge, "setores_urbanos_pe_2022.gpkg"), delete_dsn = TRUE, quiet = TRUE)
 
 write_parquet(cnefe_rural_pe, file.path(pasta_ibge, "cnefe_domicilios_rurais_pe_2022.parquet"), compression = "zstd")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

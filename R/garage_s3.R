@@ -352,3 +352,72 @@ s3_sync_up <- function(local_path,
 
   invisible(sync_res)
 }
+
+# Verifica se um caminho pertence aos prefixos mapeados para o Garage
+s3_is_mapped_path <- function(local_path) {
+  norm <- gsub("\\\\", "/", as.character(local_path))
+  grepl(
+    "^(?:[A-Za-z]:/dados/(?:dados brutos/(?:aurora|gdrive)|aurora|mulungu)|/srv/(?:dados_brutos/(?:aurora|gdrive)|dados/(?:aurora|mulungu)))/",
+    norm,
+    ignore.case = TRUE
+  )
+}
+
+# Wrapper seguro para garantir cópia local apenas quando o caminho é mapeado no Garage
+s3_ensure_path <- function(local_path, allow_offline = TRUE) {
+  if (!length(local_path) || is.na(local_path) || !nzchar(local_path)) return(invisible(local_path))
+  if (!s3_is_mapped_path(local_path)) return(invisible(local_path))
+  with_garage_tunnel({
+    s3_ensure_local(local_path)
+  }, allow_offline = allow_offline)
+  invisible(local_path)
+}
+
+# Garante todo o conjunto de arquivos de um Shapefile (.shp, .dbf, .shx, .prj, .cpg)
+s3_ensure_shapefile <- function(shp_path, allow_offline = TRUE) {
+  if (!s3_is_mapped_path(shp_path)) return(invisible(shp_path))
+  stem <- sub("\\.shp$", "", shp_path, ignore.case = TRUE)
+  exts <- c(".shp", ".dbf", ".shx", ".prj", ".cpg")
+  with_garage_tunnel({
+    for (ext in exts) {
+      f <- paste0(stem, ext)
+      try(s3_ensure_local(f), silent = TRUE)
+    }
+  }, allow_offline = allow_offline)
+  invisible(shp_path)
+}
+
+# Wrapper seguro para sincronizar saída (ou vetor de saídas) apenas quando mapeado no Garage
+s3_sync_path <- function(local_paths, allow_offline = TRUE) {
+  paths <- as.character(local_paths)
+  paths <- paths[!is.na(paths) & nzchar(paths) & file.exists(paths) & vapply(paths, s3_is_mapped_path, logical(1))]
+  if (length(paths) == 0L) return(invisible(NULL))
+  with_garage_tunnel({
+    for (p in paths) {
+      s3_sync_up(p, allow_offline = allow_offline)
+    }
+  }, allow_offline = allow_offline)
+  invisible(paths)
+}
+
+# Sincroniza arquivos modificados desde `since` nos diretórios mapeados (ideal para scripts com múltiplas saídas)
+s3_sync_recent <- function(dirs, since, allow_offline = TRUE) {
+  dirs <- unique(as.character(dirs))
+  dirs <- dirs[!is.na(dirs) & nzchar(dirs) & dir.exists(dirs)]
+  if (length(dirs) == 0L) return(invisible(NULL))
+
+  all_files <- unlist(lapply(dirs, function(d) {
+    list.files(d, recursive = TRUE, full.names = TRUE)
+  }), use.names = FALSE)
+  if (length(all_files) == 0L) return(invisible(NULL))
+
+  # Ignora arquivos temporários/locks (SQLite WAL/SHM, Office ~$)
+  all_files <- all_files[!grepl("(-wal|-shm|\\.tmp|~\\$)$", basename(all_files), ignore.case = TRUE)]
+  if (length(all_files) == 0L) return(invisible(NULL))
+
+  mtimes <- file.info(all_files)$mtime
+  changed <- all_files[!is.na(mtimes) & mtimes >= (since - 1)]
+  if (length(changed) == 0L) return(invisible(NULL))
+
+  s3_sync_path(changed, allow_offline = allow_offline)
+}

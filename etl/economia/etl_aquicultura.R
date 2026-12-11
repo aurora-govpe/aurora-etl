@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - PRODUÇÃO DA AQUICULTURA (PPM - IBGE / SIDRA)
 # ==============================================================================
@@ -128,3 +137,15 @@ arquivo_ouro_parquet <- file.path(dir_ouro, "ppm_aquicultura.parquet")
 write_parquet(df_aqui_ouro, arquivo_ouro_parquet)
 
 cat(glue::glue("✅ [Ouro] Base Parquet de aquicultura salva: {arquivo_ouro_parquet} ({nrow(df_aqui_ouro)} linhas)\n\n"))
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}
