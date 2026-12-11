@@ -65,27 +65,15 @@ if (file.exists(AUTH_PATH)) {
 }
 
 # ------------------------------------------------------------------------------
-# 4. DOWNLOAD DAS BASES BRUTAS VIA GOOGLE DRIVE
+# 4. SINCRONIZAÇÃO LOCAL-FIRST DAS BASES BRUTAS (GARAGE S3)
 # ------------------------------------------------------------------------------
-id_trad     <- "1n6mENgDHVkldzdX3VRCi3Yn3eRahnyk6-mqnL1dp6vU"
-id_cvli     <- "1atG2QZM4Qp0ODRRSZFMCEgRIr-QfGg2s"
-id_cvp      <- "12I-TAYLkFZ7SGyHudZ037JrVnlPEBwJy"
-id_tx_mvi   <- "1Exp3nlOlryey4_Djb1vHeRsFx0fym5a1"
-id_tx_cvp <- "1_ZdrvAcmE92kdxxMWTTXBWtc5Igo5tD2"
-id_rfv      <- "1jkuTgbfKUbVDhnXuTr5sNGo8rTCMxNk9"
-id_tent_mvi <- "1tX4_Y-n_AGSgJXQTpSI7BPMcGeBe1FMD"
-id_vcm      <- "1sTfMc9w1o-5BtpxuEAnvkf3Z5GAH4jTv"
+purrr::walk(
+  c("traducao.xlsx", "ppv_cvli.parquet", "cvp_df.parquet", "rfv_tbl.parquet",
+    "ppv_tent_cvli.parquet", "vcm_tbl.parquet", "tx_mvi.parquet", "tx_cvp.parquet"),
+  ~ s3_ensure_path(file.path(DIR_RAW_AURORA, .x))
+)
 
-drive_download(as_id(id_trad),     path = file.path(DIR_RAW_AURORA, "traducao.xlsx"),     overwrite = TRUE)
-drive_download(as_id(id_cvli),     path = file.path(DIR_RAW_AURORA, "ppv_cvli.parquet"),      overwrite = TRUE)
-drive_download(as_id(id_cvp),      path = file.path(DIR_RAW_AURORA, "cvp_df.parquet"),        overwrite = TRUE)
-drive_download(as_id(id_rfv),      path = file.path(DIR_RAW_AURORA, "rfv_tbl.parquet"),        overwrite = TRUE)
-drive_download(as_id(id_tent_mvi), path = file.path(DIR_RAW_AURORA, "ppv_tent_cvli.parquet"), overwrite = TRUE)
-drive_download(as_id(id_vcm),      path = file.path(DIR_RAW_AURORA, "vcm_tbl.parquet"),        overwrite = TRUE)
-drive_download(as_id(id_tx_mvi),      path = file.path(DIR_RAW_AURORA, "tx_mvi.parquet"),        overwrite = TRUE)
-drive_download(as_id(id_tx_cvp),      path = file.path(DIR_RAW_AURORA, "tx_cvp.parquet"),        overwrite = TRUE)
-
-cli_alert_success("Bases brutas de segurança baixadas com sucesso em {.path {DIR_RAW_AURORA}}.")
+cli_alert_success("Bases brutas de segurança garantidas via Garage/disco em {.path {DIR_RAW_AURORA}}.")
 
 # ------------------------------------------------------------------------------
 # 5. CARREGAMENTO E PROCESSAMENTO DOS DADOS

@@ -100,15 +100,9 @@ if (!file.exists(caminho_sf)) {
 dados_geo_pe <- readr::read_rds(caminho_sf) %>%
   select(-População) # Remove a população antiga para atualizar com a nova
 
-## 3.4 Arranjos e Cadeias Produtivas (Google Drive)
-url_arranjos <- "https://docs.google.com/spreadsheets/d/1ryN0_2wGp2mUqBQeSuKkHiT7SuCSclFE/edit?gid=1616214224#gid=1616214224"
-caminho_temp_arranjos <- tempfile(fileext = ".xlsx")
-
-drive_download(
-  file      = googledrive::as_id(url_arranjos),
-  path      = caminho_temp_arranjos,
-  overwrite = TRUE
-)
+## 3.4 Arranjos e Cadeias Produtivas (Local-First + Garage S3)
+caminho_temp_arranjos <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "arranjos.xlsx")
+s3_ensure_path(caminho_temp_arranjos)
 
 df_arranjos <- readxl::read_excel(caminho_temp_arranjos) %>%
   select(

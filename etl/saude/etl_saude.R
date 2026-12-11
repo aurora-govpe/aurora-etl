@@ -75,11 +75,10 @@ if (file.exists(auth_path)) {
   cli_alert_warning("Credencial do Google não encontrada em: {.path {auth_path}}")
 }
 
-## Indicadores de Saúde (Base 1: Produção e Leitos SIH/SIA/CNES) ----
-url_saude <- "https://docs.google.com/spreadsheets/d/1kzg9YadWNyE0XlT3RVav47z86Ol22rtg86RSNZ2aAwk/edit?gid=721036516#gid=721036516"
-caminho_temp_saude <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_saude), path = caminho_temp_saude, overwrite = TRUE)
+## Indicadores de Saúde (Base 1: Produção e Leitos SIH/SIA/CNES - Local-First + Garage S3) ----
+dir_gdrive_saude <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "saude")
+caminho_temp_saude <- file.path(dir_gdrive_saude, "saude_geral.xlsx")
+s3_ensure_path(caminho_temp_saude)
 
 # 1. Leitura e limpeza inicial (formato wide)
 df_saude_wide <- readxl::read_excel(caminho_temp_saude) %>%
@@ -157,11 +156,9 @@ df_saude_long <- df_saude_wide %>%
     fonte_dados
   )
 
-## 5.8 Saúde (Base 2: Boletim Anual) ----
-url_saude_boletim <- "https://docs.google.com/spreadsheets/d/18QWoCNTpWAryfvizO6L76KewDAME5TXajNYPdspEf5k/edit?gid=1945143474#gid=1945143474"
-caminho_temp_saude_boletim <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_saude_boletim), path = caminho_temp_saude_boletim, overwrite = TRUE)
+## 5.8 Saúde (Base 2: Boletim Anual - Local-First + Garage S3) ----
+caminho_temp_saude_boletim <- file.path(dir_gdrive_saude, "saude_boletim.xlsx")
+s3_ensure_path(caminho_temp_saude_boletim)
 
 df_saude_boletim <- readxl::read_excel(caminho_temp_saude_boletim) %>%
   janitor::clean_names() %>%
@@ -205,11 +202,9 @@ df_saude_boletim <- readxl::read_excel(caminho_temp_saude_boletim) %>%
     fonte_dados
   )
 
-## 5.9 Saúde (Base 3: Boletim Estadual PE — Todas as Abas da Planilha) ----
-url_saude_boletim_pe <- "https://docs.google.com/spreadsheets/d/1jRGNG90ILpVKOPDB2wHFxbW1cDFolSZE/edit?usp=sharing&ouid=113233735476576800401&rtpof=true&sd=true"
-caminho_temp_saude_pe <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_saude_boletim_pe), path = caminho_temp_saude_pe, overwrite = TRUE)
+## 5.9 Saúde (Base 3: Boletim Estadual PE — Todas as Abas da Planilha - Local-First + Garage S3) ----
+caminho_temp_saude_pe <- file.path(dir_gdrive_saude, "saude_boletim_pe.xlsx")
+s3_ensure_path(caminho_temp_saude_pe)
 
 abas_saude_pe <- readxl::excel_sheets(caminho_temp_saude_pe)
 meses_map_pe <- c(

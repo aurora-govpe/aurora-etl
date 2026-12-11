@@ -12,32 +12,11 @@ library(googledrive)
 library(janitor)
 library(tidyverse)
 
-# 1. Autenticação com a Conta de Serviço (Service Account JSON)
-drive_auth(
-  path = "data/r-sheets-hugo-5cbf046d3e22.json"
-)
-
-# 2. ID da Pasta extraído da URL do Google Drive
-folder_id <- "1tEyjYwBCqBqhfpkSQwDNVr5mx86d9Oe4"
-
-# 3. Listar os arquivos contidos na pasta do Drive
-arquivos_pasta <- drive_ls(as_id(folder_id))
-print(arquivos_pasta)
-
-# 4. Filtrar o arquivo CSV desejado
-# Opção A: Pegar o primeiro arquivo .csv encontrado
-arquivo_alvo <- arquivos_pasta %>%
-  filter(str_detect(name, "(?i)\\.csv$")) %>%
-  slice(1)
-
-# 5. Criar arquivo temporário local e fazer o download
-caminho_temp <- tempfile(fileext = ".csv")
-
-drive_download(
-  file = as_id(arquivo_alvo$id),
-  path = caminho_temp,
-  overwrite = TRUE
-)
+# 1. Caminho Local-First + Garage S3 (espelho de gdrive/conectividade)
+if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
+dir_gdrive_con <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "conectividade")
+caminho_temp <- file.path(dir_gdrive_con, "IBC_municipios_indicadores_originais.csv")
+s3_ensure_path(caminho_temp)
 
 # 6. Leitura do arquivo para um Data Frame no R
 df_ibc <- fread(

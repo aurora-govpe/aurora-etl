@@ -67,12 +67,12 @@ Arquivos espelhados por [`R/sync_gdrive_fiscal.R`](file:///C:/Users/hugo.vasconc
 | `liquidacao_gastos.xlsx` | `raw/gdrive/fiscal/liquidacao_gastos.xlsx` | `etl/fiscal/etl_liquidacao_bdpe_geral.R` |
 
 ### Pendências da Migração (O que ainda falta)
-Todos os **123 scripts R executáveis** em `etl/` já estão integrados ao `R/garage_s3.R` (exceto `etl/paths.R` e `etl/ETL_AUTO.R`, que são biblioteca/orquestrador). Ainda permanecem pendentes:
-1. **4 scripts Python (`.py`) em `etl/`:** `etl/consolidar_compesa_geojson.py`, `etl/economia/etl_empresas.py`, `etl/etl_apac.py` e `etl/generate_estradas_json.py`.
-2. **2 planilhas da raiz com OAuth pessoal (aguardando compartilhamento com `r-sheets-hugo-5cbf046d3e22.json`):**
-   - `educacao_obras` em `etl/etl_educacao_escolas.R`
-   - `seduh_sehab_areas` em `etl/etl_iniciativas_areas.R`
-3. **Leituras diretas do Google Drive fora de `fiscal`/`iniciativas`:** os scripts de `etl/municipios/`, `etl/conectividade/`, `etl/regic/` e `etl/saude/` já sincronizam suas **saídas** para o Garage via `s3_sync_recent()`, mas ainda leem suas **entradas** diretamente do Google Drive (falta espelhar para `raw/gdrive/<dominio>/` via `rclone`).
+Todos os **123 scripts R executáveis** em `etl/`, os **4 scripts Python** em `etl/` e os **19 scripts Python** em `rpa/` já estão integrados ao Garage S3 (`R/garage_s3.R` e `Python/garage_s3.py`). As entradas do Google Drive de `fiscal`, `iniciativas`, `municipios`, `saude`, `conectividade`, `regic` e `seguranca` já estão espelhadas no Garage e automatizadas via [`sync_gdrive_all.bat`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/sync_gdrive_all.bat) (ou [`sync_gdrive_fiscal.bat`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/sync_gdrive_fiscal.bat) para `fiscal` isolado).
+
+Permanece pendente apenas (por opção, aguardando compartilhamento com `r-sheets-hugo-5cbf046d3e22.json`):
+- **2 planilhas da raiz com OAuth pessoal:**
+  - `educacao_obras` em `etl/etl_educacao_escolas.R`
+  - `seduh_sehab_areas` em `etl/etl_iniciativas_areas.R`
 
 > Histórico completo de alterações em [`CHANGELOG.md`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/CHANGELOG.md).
 

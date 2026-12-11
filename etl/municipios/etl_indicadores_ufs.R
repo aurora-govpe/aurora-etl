@@ -107,20 +107,17 @@ caminho_passageiros     <- file.path(DIR_RAW_AURORA, "aeroportuaria/df_passageir
 
 caminho_turismo     <- file.path(DIR_DADOS, "parquet/pms_iatur_uf.parquet")
 
-## Lista de indicadores ----
-url_lista <- "https://docs.google.com/spreadsheets/d/1WNuK75MyAHYofzvd6wkiVIG-FHpwqruIDyUMtkfBlOI/edit?gid=1805893996#gid=1805893996"
-caminho_indicador <- tempfile(fileext = ".xlsx")
+## Lista de indicadores (Local-First + Garage S3) ----
+dir_gdrive_muni <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios")
+caminho_indicador <- file.path(dir_gdrive_muni, "lista_indicadores.xlsx")
+s3_ensure_path(caminho_indicador)
 
-drive_download(file = googledrive::as_id(url_lista), path = caminho_indicador, overwrite = TRUE)
-
-## Déficit Habitacional (Google Drive) ----
-url_deficit_hab <- "https://docs.google.com/spreadsheets/d/1AwlL17JBmASv8Jurnkb6zhfXc0fzGQwp/edit?gid=1984136610#gid=1984136610"
-caminho_deficit_hab <- tempfile(fileext = ".xlsx")
-
+## Déficit Habitacional (Local-First + Garage S3) ----
+caminho_deficit_hab <- file.path(dir_gdrive_muni, "deficit_hab.xlsx")
 tryCatch({
-  drive_download(file = googledrive::as_id(url_deficit_hab), path = caminho_deficit_hab, overwrite = TRUE)
+  s3_ensure_path(caminho_deficit_hab)
 }, error = function(e) {
-  cli_alert_warning("Falha ao baixar planilha de Déficit Habitacional do Google Drive: {e$message}")
+  cli_alert_warning("Falha ao garantir planilha de Déficit Habitacional: {e$message}")
 })
 
 # ------------------------------------------------------------------------------

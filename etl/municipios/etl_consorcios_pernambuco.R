@@ -37,13 +37,8 @@ AUTH_PATH <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e
   file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 }
 
-drive_auth(path = AUTH_PATH)
-
-url_consorcios <- "https://docs.google.com/spreadsheets/d/1TMp2yjI18LRP0bAeOmNHWZbVTW7YmOiE/edit?gid=390795986#gid=390795986"
-
-caminho_temp_consorcios <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_consorcios), path = caminho_temp_consorcios, overwrite = TRUE)
+caminho_temp_consorcios <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "consorcios.xlsx")
+s3_ensure_path(caminho_temp_consorcios)
 
 aba_municipios <- readxl::read_excel(caminho_temp_consorcios, sheet = 'municipios_e_consorcios') %>%
   janitor::clean_names()

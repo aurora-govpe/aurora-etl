@@ -40,7 +40,10 @@ arquivos_alvo <- c(
   "REGIC2018_Rotas_Brasil.xlsx"
 )
 
-# ---- 3. Download Iterativo ----
+# ---- 3. Download Iterativo (Local-First + Garage S3) ----
+for (arq_regic in file.path(pasta_destino, arquivos_alvo)) {
+  try(s3_ensure_path(arq_regic), silent = TRUE)
+}
 arquivos_faltantes <- arquivos_alvo[!file.exists(file.path(pasta_destino, arquivos_alvo))]
 if (length(arquivos_faltantes) > 0 && exists("auth_path") && file.exists(auth_path)) {
   arquivos_drive <- drive_ls(as_id(id_pasta))
