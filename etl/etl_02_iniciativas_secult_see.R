@@ -212,22 +212,28 @@ dados_convenios_educacao <- dados_convenios_educacao_raw %>%
     subacao = subacao
   )
 
-url_dados_onibus <- "https://docs.google.com/spreadsheets/d/1ddJpe3vTVUoIGNThNNE5lSS3tJ6K5upTmMLiTrsSqtc/edit?gid=41250456#gid=41250456"
+path_onibus_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "onibus_escolar.xlsx")
+s3_ensure_path(path_onibus_xlsx)
 
-df_onibus <- read_sheet(
-  ss    = url_dados_onibus,
+df_onibus <- readxl::read_excel(
+  path  = path_onibus_xlsx,
   sheet = "Ônibus"
 ) %>%
   janitor::clean_names()
 
 df_transporte_final <- df_onibus %>%
   mutate(
-    # 1. Limpeza do Valor (R$ 485.000,00 -> 485000.00)
-    valor_limpo = valor_veiculo %>%
-      stringr::str_remove_all("R\\$\\s*") %>%
-      stringr::str_replace_all("\\.", "") %>%
-      stringr::str_replace(",", ".") %>%
-      as.numeric()
+    # 1. Limpeza do Valor (aceita numérico do Excel ou texto "R$ 485.000,00")
+    valor_limpo = if (is.numeric(valor_veiculo)) {
+      as.numeric(valor_veiculo)
+    } else {
+      valor_veiculo %>%
+        as.character() %>%
+        stringr::str_remove_all("R\\$\\s*") %>%
+        stringr::str_replace_all("\\.", "") %>%
+        stringr::str_replace(",", ".") %>%
+        as.numeric()
+    }
   ) %>%
   # 2. Agrupar por Município e RD
   group_by(
