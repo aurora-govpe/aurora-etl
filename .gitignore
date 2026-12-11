@@ -35,6 +35,8 @@ tmp/
 temp_*
 repomix*.txt
 .DS_Store
+__pycache__/
+*.pyc
 
 *.html
 *.gif
