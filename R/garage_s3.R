@@ -1,0 +1,318 @@
+# Helper para conectar ao Garage (S3) via túnel SSH automático no Windows
+
+garage_port_open <- function(port = 3900L, host = "127.0.0.1") {
+  con <- tryCatch(
+    suppressWarnings(socketConnection(host = host, port = port, blocking = TRUE, open = "r+", timeout = 1)),
+    error = function(e) NULL
+  )
+  if (!is.null(con)) {
+    close(con)
+    return(TRUE)
+  }
+  FALSE
+}
+
+with_garage_tunnel <- function(expr,
+                               ssh_host = Sys.getenv("GARAGE_SSH_HOST"),
+                               local_port = 3900L,
+                               remote_port = 3900L,
+                               timeout_sec = 8) {
+  proc <- NULL
+  # Se já houver um túnel aberto (ex.: em outro terminal ou execução local no servidor), apenas reutiliza sem matar ao sair
+  if (!garage_port_open(local_port)) {
+    if (!nzchar(ssh_host)) {
+      stop("Defina GARAGE_SSH_HOST no .Renviron (ex.: usuario@10.238.113.49).")
+    }
+    proc <- processx::process$new(
+      command = "ssh",
+      args = c(
+        "-N",
+        "-o", "ExitOnForwardFailure=yes",
+        "-o", "BatchMode=yes",
+        "-L", sprintf("%d:127.0.0.1:%d", local_port, remote_port),
+        ssh_host
+      ),
+      stdout = "|",
+      stderr = "|"
+    )
+    on.exit({
+      if (!is.null(proc) && proc$is_alive()) proc$kill()
+    }, add = TRUE)
+    
+    deadline <- Sys.time() + timeout_sec
+    while (!garage_port_open(local_port)) {
+      if (!proc$is_alive()) {
+        err <- paste(proc$read_all_error_lines(), collapse = "\n")
+        stop("Túnel SSH falhou ao iniciar:\n", err)
+      }
+      if (Sys.time() > deadline) {
+        stop("Timeout aguardando túnel SSH na porta ", local_port)
+      }
+      Sys.sleep(0.15)
+    }
+  }
+  
+  force(expr)
+}
+
+garage_s3 <- function(local_port = 3900L) {
+  key <- Sys.getenv("AWS_AURORA_KEY_ID")
+  sec <- Sys.getenv("AWS_AURORA_ACCESS_KEY")
+  if (!nzchar(key) || !nzchar(sec)) {
+    stop("AWS_AURORA_KEY_ID / AWS_AURORA_ACCESS_KEY não encontradas no ambiente.")
+  }
+  
+  paws.storage::s3(config = list(
+    credentials = list(
+      creds = list(access_key_id = key, secret_access_key = sec)
+    ),
+    endpoint = sprintf("http://127.0.0.1:%d", local_port),
+    region = "garage",
+    s3_force_path_style = TRUE
+  ))
+}
+
+# Lista objetos (com paginação automática > 1.000 itens)
+s3_list <- function(prefix = "", bucket = "dados", s3 = garage_s3()) {
+  token <- NULL
+  out <- list()
+  repeat {
+    res <- s3$list_objects_v2(Bucket = bucket, Prefix = prefix, ContinuationToken = token)
+    if (length(res$Contents) > 0) {
+      out <- c(out, lapply(res$Contents, function(x) {
+        data.frame(
+          key = x$Key,
+          size_mb = round(as.numeric(x$Size) / 1024^2, 3),
+          last_modified = as.character(x$LastModified),
+          stringsAsFactors = FALSE
+        )
+      }))
+    }
+    if (!isTRUE(res$IsTruncated)) break
+    token <- res$NextContinuationToken
+  }
+  if (length(out) == 0) return(data.frame(key = character(), size_mb = numeric(), last_modified = character()))
+  do.call(rbind, out)
+}
+
+# Download para caminho local
+s3_get_file <- function(key, local_path, bucket = "dados", s3 = garage_s3()) {
+  dir.create(dirname(local_path), recursive = TRUE, showWarnings = FALSE)
+  res <- s3$get_object(Bucket = bucket, Key = key)
+  writeBin(res$Body, local_path)
+  invisible(local_path)
+}
+
+# Upload (usa multipart automático acima de 50 MB)
+s3_put_file <- function(local_path, key, bucket = "dados", s3 = garage_s3(), part_mb = 32L) {
+  stopifnot(file.exists(local_path))
+  fsize <- file.info(local_path)$size
+  
+  if (fsize <= 50 * 1024^2) {
+    body <- readBin(local_path, what = "raw", n = fsize)
+    s3$put_object(Bucket = bucket, Key = key, Body = body)
+    return(invisible(key))
+  }
+  
+  mpu <- s3$create_multipart_upload(Bucket = bucket, Key = key)
+  upload_id <- mpu$UploadId
+  on.exit({
+    # Se falhar antes de completar, aborta o multipart para não deixar lixo
+    if (!is.null(upload_id)) {
+      try(s3$abort_multipart_upload(Bucket = bucket, Key = key, UploadId = upload_id), silent = TRUE)
+    }
+  }, add = TRUE)
+  
+  con <- file(local_path, "rb")
+  on.exit(close(con), add = TRUE)
+  
+  part_bytes <- part_mb * 1024^2
+  parts <- list()
+  part_num <- 1L
+  
+  repeat {
+    buf <- readBin(con, what = "raw", n = part_bytes)
+    if (length(buf) == 0L) break
+    up <- s3$upload_part(
+      Bucket = bucket,
+      Key = key,
+      PartNumber = part_num,
+      UploadId = upload_id,
+      Body = buf
+    )
+    parts[[part_num]] <- list(ETag = up$ETag, PartNumber = part_num)
+    part_num <- part_num + 1L
+  }
+  
+  s3$complete_multipart_upload(
+    Bucket = bucket,
+    Key = key,
+    UploadId = upload_id,
+    MultipartUpload = list(Parts = parts)
+  )
+  upload_id <- NULL
+  invisible(key)
+}
+
+# Remove objeto no Garage (útil para limpeza de testes)
+s3_delete <- function(key, bucket = "dados", s3 = garage_s3()) {
+  s3$delete_object(Bucket = bucket, Key = key)
+  invisible(key)
+}
+
+# Converte caminho local (Windows C:/dados/... ou Linux /srv/dados...) para chave S3 no bucket "dados"
+local_to_s3_key <- function(local_path) {
+  norm <- gsub("\\\\", "/", as.character(local_path))
+  norm <- gsub("/+", "/", norm)
+
+  # Ordem importa: prefixos mais específicos ("dados brutos/...") antes dos genéricos
+  rules <- list(
+    list(pattern = "^[A-Za-z]:/dados/dados brutos/aurora/", replace = "raw/aurora/"),
+    list(pattern = "^[A-Za-z]:/dados/dados brutos/gdrive/", replace = "raw/gdrive/"),
+    list(pattern = "^[A-Za-z]:/dados/aurora/",              replace = "aurora/"),
+    list(pattern = "^[A-Za-z]:/dados/mulungu/",             replace = "mulungu/"),
+    list(pattern = "^/srv/dados_brutos/aurora/",            replace = "raw/aurora/"),
+    list(pattern = "^/srv/dados_brutos/gdrive/",            replace = "raw/gdrive/"),
+    list(pattern = "^/srv/dados/aurora/",                   replace = "aurora/"),
+    list(pattern = "^/srv/dados/mulungu/",                  replace = "mulungu/")
+  )
+
+  for (r in rules) {
+    if (grepl(r$pattern, norm, ignore.case = TRUE)) {
+      key <- sub(r$pattern, r$replace, norm, ignore.case = TRUE)
+      return(sub("^/+", "", key))
+    }
+  }
+
+  stop("Caminho local fora dos prefixos mapeados para o Garage: ", local_path)
+}
+
+# Aplica prefixo de homologação (shadow) apenas em escritas, quando definido
+s3_apply_shadow_prefix <- function(key, shadow_prefix = Sys.getenv("GARAGE_SHADOW_PREFIX", "")) {
+  sp <- trimws(gsub("\\\\", "/", shadow_prefix))
+  sp <- sub("^/+", "", sub("/+$", "", sp))
+  if (!nzchar(sp)) return(key)
+  paste0(sp, "/", sub("^/+", "", key))
+}
+
+# Wrapper seguro de head_object: retorna exists = FALSE em 404 sem lançar erro
+s3_head <- function(key, bucket = "dados", s3 = garage_s3()) {
+  # paws.storage faz parse do header HTTP Last-Modified em inglês; em Windows PT-BR falha sem LC_TIME="C"
+  old_loc <- Sys.getlocale("LC_TIME")
+  if (!identical(old_loc, "C")) {
+    Sys.setlocale("LC_TIME", "C")
+    on.exit(Sys.setlocale("LC_TIME", old_loc), add = TRUE)
+  }
+
+  tryCatch({
+    res <- s3$head_object(Bucket = bucket, Key = key)
+    lm <- as.POSIXct(res$LastModified, tz = "UTC")
+    attr(lm, "tzone") <- "UTC"
+    list(
+      exists = TRUE,
+      last_modified_utc = lm,
+      size = as.numeric(res$ContentLength),
+      etag = as.character(res$ETag)
+    )
+  }, error = function(e) {
+    msg <- conditionMessage(e)
+    is_404 <- identical(e$status_code, 404L) ||
+      identical(e$http_response$status_code, 404L) ||
+      grepl("\\b404\\b|NotFound|NoSuchKey|Not Found", msg, ignore.case = TRUE)
+    if (is_404) {
+      return(list(
+        exists = FALSE,
+        last_modified_utc = as.POSIXct(NA, tz = "UTC"),
+        size = NA_real_,
+        etag = NA_character_
+      ))
+    }
+    stop(e)
+  })
+}
+
+# Regra Local-First: garante cópia local atualizada com fallback offline se já existir no disco
+s3_ensure_local <- function(local_path,
+                            key = local_to_s3_key(local_path),
+                            bucket = "dados",
+                            s3 = NULL,
+                            tolerance_sec = 2) {
+  exists_local <- file.exists(local_path)
+
+  head_info <- tryCatch({
+    if (is.null(s3)) s3 <- garage_s3()
+    s3_head(key = key, bucket = bucket, s3 = s3)
+  }, error = function(e) {
+    if (exists_local) {
+      warning(
+        "Garage inacessível para '", key, "' (", conditionMessage(e),
+        "). Usando cópia local sem validar atualização."
+      )
+      return(structure(list(offline_fallback = TRUE), class = "garage_offline"))
+    }
+    stop("Arquivo ausente localmente e Garage inacessível para '", key, "': ", conditionMessage(e))
+  })
+
+  if (inherits(head_info, "garage_offline")) {
+    return(invisible(local_path))
+  }
+
+  if (!isTRUE(head_info$exists)) {
+    if (exists_local) {
+      warning("Objeto '", key, "' não encontrado no Garage; usando arquivo local existente.")
+      return(invisible(local_path))
+    }
+    stop("Arquivo não encontrado localmente nem no Garage: ", local_path, " (key=", key, ")")
+  }
+
+  need_download <- !exists_local
+  if (exists_local) {
+    local_mtime_utc <- as.POSIXct(file.info(local_path)$mtime, tz = "UTC")
+    diff_sec <- as.numeric(difftime(head_info$last_modified_utc, local_mtime_utc, units = "secs"))
+    if (is.na(diff_sec) || diff_sec > tolerance_sec) {
+      need_download <- TRUE
+    }
+  }
+
+  if (need_download) {
+    s3_get_file(key = key, local_path = local_path, bucket = bucket, s3 = s3)
+    if (!is.na(head_info$last_modified_utc)) {
+      Sys.setFileTime(local_path, head_info$last_modified_utc)
+    }
+  }
+
+  invisible(local_path)
+}
+
+# Sincroniza arquivo local para o Garage (se ausente ou alterado) e alinha mtime local
+s3_sync_up <- function(local_path,
+                       key = local_to_s3_key(local_path),
+                       bucket = "dados",
+                       s3 = garage_s3(),
+                       part_mb = 32L,
+                       tolerance_sec = 2,
+                       shadow_prefix = Sys.getenv("GARAGE_SHADOW_PREFIX", "")) {
+  stopifnot(file.exists(local_path))
+  target_key <- s3_apply_shadow_prefix(key, shadow_prefix = shadow_prefix)
+
+  head_info <- s3_head(key = target_key, bucket = bucket, s3 = s3)
+  finfo <- file.info(local_path)
+  local_size <- as.numeric(finfo$size)
+  local_mtime_utc <- as.POSIXct(finfo$mtime, tz = "UTC")
+
+  need_upload <- !isTRUE(head_info$exists) ||
+    is.na(head_info$size) ||
+    local_size != head_info$size ||
+    is.na(head_info$last_modified_utc) ||
+    as.numeric(difftime(local_mtime_utc, head_info$last_modified_utc, units = "secs")) > tolerance_sec
+
+  if (need_upload) {
+    s3_put_file(local_path = local_path, key = target_key, bucket = bucket, s3 = s3, part_mb = part_mb)
+    post_head <- s3_head(key = target_key, bucket = bucket, s3 = s3)
+    if (isTRUE(post_head$exists) && !is.na(post_head$last_modified_utc)) {
+      Sys.setFileTime(local_path, post_head$last_modified_utc)
+    }
+  }
+
+  invisible(target_key)
+}

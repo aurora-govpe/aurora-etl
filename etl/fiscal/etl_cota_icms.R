@@ -1,30 +1,33 @@
 library(tidyverse)
 library(readxl)
 library(writexl)
-library(googledrive)
 library(stringi)
 library(showtext)
 library(ggrepel)
 library(gt)
 
 # ==============================================================================
-# 0. CONFIGURAÇÃO DE FONTE (Jost) E AUTENTICAÇÃO VIA CONTA DE SERVIÇO
+# 0. CONFIGURAÇÃO DE FONTE (Jost) E CAMINHOS GARAGE S3
 # ==============================================================================
 font_add_google(name = "Jost", family = "Jost")
 showtext_auto()
 
-drive_auth(path = "C:/dados/dados brutos/aurora/r-sheets-hugo-5cbf046d3e22.json")
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("paths.R")) source("paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
 
 # ==============================================================================
-# 1. DOWNLOAD DOS DOIS ARQUIVOS .XLSX DO GOOGLE DRIVE
+# 1. SINCRONIZAÇÃO LOCAL-FIRST DOS ARQUIVOS .XLSX (DRIVE -> GARAGE -> DISCO)
 # ==============================================================================
-id_distribuicao  <- "1xBrg9uMlAOpyDmV-c60W2StZkn-rjSj0"
-arquivo_dist_tmp <- tempfile(fileext = ".xlsx")
-drive_download(as_id(id_distribuicao), path = arquivo_dist_tmp, overwrite = TRUE)
+arquivo_dist_tmp <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "fiscal", "cota_icms_distribuicao.xlsx")
+arquivo_sim_tmp  <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "fiscal", "cota_icms_simulacao.xlsx")
+path_arrecadacao <- file.path(DIR_RAW_AURORA, "efisco", "ARRECADAÇÃO DE ICMS POR MUNICÍPIO E REGIÕES DE DESENVOLVIMENTO DE PE.xlsx")
 
-id_simulacao    <- "1FtU9G292fuZ6QojGoF40O0mqmrxbTMof"
-arquivo_sim_tmp <- tempfile(fileext = ".xlsx")
-drive_download(as_id(id_simulacao), path = arquivo_sim_tmp, overwrite = TRUE)
+with_garage_tunnel({
+  s3_ensure_local(arquivo_dist_tmp)
+  s3_ensure_local(arquivo_sim_tmp)
+  s3_ensure_local(path_arrecadacao)
+})
 
 # ==============================================================================
 # 2. TABELA DE-PARA: NOME MUNICÍPIO <-> COD_IBGE + POPULAÇÃO CENSO 2022
@@ -48,7 +51,7 @@ de_para_ibge <- bind_rows(
 # ==============================================================================
 # 3. EXTRAÇÃO DA ARRECADAÇÃO REAL E CÁLCULO DA SAZONALIDADE (2020–2026)
 # ==============================================================================
-path_arrecadacao <- "C:/dados/dados brutos/aurora/efisco/ARRECADAÇÃO DE ICMS POR MUNICÍPIO E REGIÕES DE DESENVOLVIMENTO DE PE.xlsx"
+# path_arrecadacao já garantido via s3_ensure_local() na seção 1
 
 df_arr_raw <- read_excel(path_arrecadacao, sheet = "ICMS P MUNICÍPIO", skip = 1)
 names(df_arr_raw)[1] <- "local"

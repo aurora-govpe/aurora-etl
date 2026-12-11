@@ -49,7 +49,10 @@ bimestre_atual     <- descobrir_ultimo_periodo(ano_atual, "RREO")
 quadrimestre_atual <- descobrir_ultimo_periodo(ano_atual, "RGF")
 
 # caminhos e pastas ----
-base_dir_aurora <- "C:/dados/aurora"
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+
+base_dir_aurora <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora"
 
 obter_pasta_tipo <- function(tipo) {
   pasta <- file.path(base_dir_aurora, tipo)
@@ -72,6 +75,9 @@ dir.create("app_aurora_fiscal/data", showWarnings = FALSE, recursive = TRUE)
 caminho_cache_raw <- file.path(dir_rds, "raw_siconfi_cache_mun.rds")
 
 # 1. Carregar Cache Local (se existir) ----
+with_garage_tunnel({
+  try(s3_ensure_local(caminho_cache_raw), silent = TRUE)
+})
 if (file.exists(caminho_cache_raw)) {
   cache_raw <- readRDS(caminho_cache_raw)
   cat("-> Cache histórico carregado com sucesso!\n")
@@ -474,6 +480,18 @@ cat("-> Arquivos salvos com sucesso:\n")
 cat("   - RDS :", caminho_rds_painel, "\n")
 cat("   - CSV :", caminho_csv_painel, "\n")
 cat("   - JSON:", caminho_json_painel, "\n")
+
+with_garage_tunnel({
+  purrr::walk(
+    list(
+      caminho_cache_raw,
+      caminho_rds_painel, caminho_rds_pop,
+      caminho_csv_painel, caminho_csv_pop,
+      caminho_json_painel, caminho_json_pop
+    ),
+    ~ if (file.exists(.x)) s3_sync_up(.x)
+  )
+})
 
 # 7. Upload para o Google Drive ----
 cat("\n--- Realizando Upload no Google Drive ---\n")

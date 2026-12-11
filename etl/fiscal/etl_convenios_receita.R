@@ -3,8 +3,6 @@ library(BigDataPE)
 library(bslib)
 library(fs)
 library(glue)
-library(googledrive)
-library(googlesheets4)
 library(janitor)
 library(purrr)
 library(readxl)
@@ -26,6 +24,7 @@ normalize_ascii <- function(x) {
 
 # setup ----
 if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("paths.R")) source("paths.R") else if (file.exists("../paths.R")) source("../paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
 
 utils_path <- if (file.exists("R/utils.R")) "R/utils.R" else if (file.exists("../R/utils.R")) "../R/utils.R" else "utils.R"
 if (file.exists(utils_path)) source(utils_path)
@@ -40,15 +39,15 @@ valid_status <- c(
 
 valid_eixo <- c("Conhecimento e inovação", "Desenvolvimento sustentável", "Saúde e qualidade de vida", "Segurança e cidadania")
 
-token_eco_path <- file.path(DIR_RAW_AURORA, "token_eco-condition-406519-adac7b9fb8e5.json")
-if (file.exists(token_eco_path)) {
-  drive_auth(cache = FALSE, path = token_eco_path)
-}
+path_in_convenios <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "fiscal", "convenios_receita.xlsx")
 
-url_convenios_receita <- "https://docs.google.com/spreadsheets/d/1b3Z1m80-o-L1hpUqX7kP5fEprIeCHyHy7jwBE_ZVPGc/edit?gid=739325674#gid=739325674"
+with_garage_tunnel({
 
-df_convenios_receita <- read_sheet(
-  ss = url_convenios_receita
+s3_ensure_local(path_in_convenios)
+
+df_convenios_receita <- readxl::read_excel(
+  path = path_in_convenios,
+  sheet = "BASE_CONSOLIDADA"
 ) %>%
   janitor::clean_names() %>%
   filter(!is.na(modalidade_do_instrumento))  %>%
@@ -104,5 +103,9 @@ df_convenios_receita %>% distinct(orgao_executor) %>% arrange(orgao_executor)
 df_convenios_receita %>% glimpse()
 
 # Exportação unificada
-write_rds(df_convenios_receita, file.path(DIR_OUT_AURORA, "df_convenios_receita.rds"))
+out_rds_conv <- file.path(DIR_OUT_AURORA, "df_convenios_receita.rds")
+write_rds(df_convenios_receita, out_rds_conv)
+s3_sync_up(out_rds_conv)
+
+})
 

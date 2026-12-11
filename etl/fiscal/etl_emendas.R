@@ -49,6 +49,14 @@ if (file.exists("R/paths.R")) {
   source("etl/paths.R")
 }
 
+if (file.exists("R/garage_s3.R")) {
+  source("R/garage_s3.R")
+} else if (file.exists("../R/garage_s3.R")) {
+  source("../R/garage_s3.R")
+} else if (file.exists("../../R/garage_s3.R")) {
+  source("../../R/garage_s3.R")
+}
+
 # Fallbacks defensivos para execuções avulsas
 if (!exists("DIR_ETL"))                DIR_ETL                <- getwd()
 if (!exists("DIR_RAW_AURORA"))         DIR_RAW_AURORA         <- file.path(DIR_ETL, "data")
@@ -64,37 +72,17 @@ dir.create(dir_parquet_out, recursive = TRUE, showWarnings = FALSE)
 dir.create(dir_efisco_raw, recursive = TRUE, showWarnings = FALSE)
 
 # ------------------------------------------------------------------------------
-# 3. AUTENTICAÇÃO GOOGLE
+# 3. EXTRAÇÃO DOS DADOS BRUTOS (LOCAL-FIRST + GARAGE S3)
 # ------------------------------------------------------------------------------
-auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))) {
-  file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
-} else {
-  "data/r-sheets-hugo-5cbf046d3e22.json"
+caminho_temporario <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "fiscal", "emendas_bd_geral.xlsx")
+caminho_traducao   <- file.path(DIR_RAW_AURORA, "efisco/objetos_emendas.xlsx")
+
+with_garage_tunnel({
+
+s3_ensure_local(caminho_temporario)
+if (file.exists(caminho_traducao) || s3_head(local_to_s3_key(caminho_traducao))$exists) {
+  s3_ensure_local(caminho_traducao)
 }
-
-if (file.exists(auth_path)) {
-  drive_auth(path = auth_path)
-  cli_alert_success("Autenticação Google realizada via {.path {auth_path}}.")
-} else {
-  cli_alert_warning("Credencial do Google não encontrada em: {.path {auth_path}}")
-}
-
-# ------------------------------------------------------------------------------
-# 4. EXTRAÇÃO DOS DADOS BRUTOS
-# ------------------------------------------------------------------------------
-id_arquivo <- "1lanBtudgOXobGDRLjtCM6s4kXbe-eXvX"
-caminho_temporario <- tempfile(fileext = ".xlsx")
-
-tryCatch({
-  drive_download(
-    file      = googledrive::as_id(id_arquivo),
-    path      = caminho_temporario,
-    overwrite = TRUE
-  )
-  cli_alert_success("Download da base bruta de emendas concluído.")
-}, error = function(e) {
-  cli_abort("Falha ao baixar arquivo bruto de emendas do Drive: {.val {e$message}}")
-})
 
 dados_emendas_raw <- read_excel(
   path      = caminho_temporario,
@@ -109,7 +97,7 @@ dados_emendas_raw <- read_excel(
 # ------------------------------------------------------------------------------
 # 5. CARREGAR OU RECONSTRUIR DICIONÁRIO DE OBJETOS
 # ------------------------------------------------------------------------------
-caminho_traducao <- file.path(DIR_RAW_AURORA, "efisco/objetos_emendas.xlsx")
+# caminho_traducao já definido e sincronizado na seção 3
 
 if (file.exists(caminho_traducao) && file.size(caminho_traducao) > 100) {
   df_traducao <- read_excel(caminho_traducao, col_types = "text") %>%
@@ -240,14 +228,31 @@ cli_alert_success("Base de emendas consolidada ({nrow(dados_emendas)} registros 
 # 8. EXPORTAÇÃO LOCAL (RDS & PARQUET)
 # ------------------------------------------------------------------------------
 # Base histórica consolidada
-readr::write_rds(dados_emendas, file.path(DIR_OUT_AURORA, "dados_emendas.rds"))
-arrow::write_parquet(dados_emendas, file.path(dir_parquet_out, "dados_emendas.parquet"), compression = "snappy")
-arrow::write_parquet(dados_emendas, file.path(DIR_OUT_AURORA, "dados_emendas.parquet"), compression = "snappy")
+out_emendas_rds      <- file.path(DIR_OUT_AURORA, "dados_emendas.rds")
+out_emendas_pq_dir   <- file.path(dir_parquet_out, "dados_emendas.parquet")
+out_emendas_pq_root  <- file.path(DIR_OUT_AURORA, "dados_emendas.parquet")
+readr::write_rds(dados_emendas, out_emendas_rds)
+arrow::write_parquet(dados_emendas, out_emendas_pq_dir, compression = "snappy")
+arrow::write_parquet(dados_emendas, out_emendas_pq_root, compression = "snappy")
 
 # Base do ano vigente
-readr::write_rds(dados_emendas_atual, file.path(DIR_OUT_AURORA, "dados_emendas_atual.rds"))
-arrow::write_parquet(dados_emendas_atual, file.path(dir_parquet_out, "dados_emendas_atual.parquet"), compression = "snappy")
-arrow::write_parquet(dados_emendas_atual, file.path(DIR_OUT_AURORA, "dados_emendas_atual.parquet"), compression = "snappy")
+out_emendas_atual_rds     <- file.path(DIR_OUT_AURORA, "dados_emendas_atual.rds")
+out_emendas_atual_pq_dir  <- file.path(dir_parquet_out, "dados_emendas_atual.parquet")
+out_emendas_atual_pq_root <- file.path(DIR_OUT_AURORA, "dados_emendas_atual.parquet")
+readr::write_rds(dados_emendas_atual, out_emendas_atual_rds)
+arrow::write_parquet(dados_emendas_atual, out_emendas_atual_pq_dir, compression = "snappy")
+arrow::write_parquet(dados_emendas_atual, out_emendas_atual_pq_root, compression = "snappy")
+
+purrr::walk(
+  list(
+    caminho_traducao,
+    out_emendas_rds, out_emendas_pq_dir, out_emendas_pq_root,
+    out_emendas_atual_rds, out_emendas_atual_pq_dir, out_emendas_atual_pq_root
+  ),
+  ~ if (file.exists(.x)) s3_sync_up(.x)
+)
+
+})
 
 cli_alert_success("Arquivos locais (RDS e Parquet) gravados em {.path {DIR_OUT_AURORA}}.")
 

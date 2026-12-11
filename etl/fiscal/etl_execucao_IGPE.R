@@ -38,6 +38,14 @@ if (file.exists("R/paths.R")) {
   source("etl/paths.R")
 }
 
+if (file.exists("R/garage_s3.R")) {
+  source("R/garage_s3.R")
+} else if (file.exists("../R/garage_s3.R")) {
+  source("../R/garage_s3.R")
+} else if (file.exists("../../R/garage_s3.R")) {
+  source("../../R/garage_s3.R")
+}
+
 # Fallbacks defensivos para execuções avulsas
 if (!exists("DIR_ETL"))        DIR_ETL        <- getwd()
 if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- file.path(DIR_ETL, "data")
@@ -184,6 +192,10 @@ caminho_op_cred <- if (file.exists(file.path(dir_parquet_out, "dados_op_cred.par
   file.path(DIR_RAW_AURORA, "dados_op_cred.rds")
 }
 
+with_garage_tunnel({
+  try(s3_ensure_local(caminho_op_cred), silent = TRUE)
+})
+
 if (!file.exists(caminho_op_cred)) {
   cli_abort("Arquivo de operações de crédito não localizado: {.path {caminho_op_cred}}")
 }
@@ -283,6 +295,24 @@ readr::write_rds(
   orcamento_bdpe_vf, 
   file.path(dir_orcamento_rds, "orcamento_bdpe_2026_IGPE.rds")
 )
+
+with_garage_tunnel({
+  purrr::walk(
+    list(
+      file.path(dir_raw_execucao_parquet, "execucao_bdpe_2026_IGPE.parquet"),
+      file.path(dir_raw_execucao_rds, "execucao_bdpe_2026_IGPE.rds"),
+      file.path(dir_parquet_out, "execucao_bdpe_2026_IGPE.parquet"),
+      file.path(dir_parquet_out, "orcamento_bdpe_2026_IGPE.parquet"),
+      file.path(dir_orcamento_parquet, "execucao_bdpe_2026_IGPE.parquet"),
+      file.path(dir_orcamento_parquet, "orcamento_bdpe_2026_IGPE.parquet"),
+      file.path(dir_rds_out, "execucao_bdpe_2026_IGPE.rds"),
+      file.path(dir_rds_out, "orcamento_bdpe_2026_IGPE.rds"),
+      file.path(dir_orcamento_rds, "execucao_bdpe_2026_IGPE.rds"),
+      file.path(dir_orcamento_rds, "orcamento_bdpe_2026_IGPE.rds")
+    ),
+    ~ s3_sync_up(.x)
+  )
+})
 
 cli_alert_success("ETL e exportação por formato concluídos com sucesso!")
 cli_alert_info("Arquivos Parquet gravados em: {.path {dir_parquet_out}} e {.path {dir_orcamento_parquet}}")
