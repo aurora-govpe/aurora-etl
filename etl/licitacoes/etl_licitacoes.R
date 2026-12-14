@@ -1,5 +1,9 @@
+# ==============================================================================
+# ETL LICITAÇÕES (SGC PROCESSOS) - VIA TRINO (JDBC)
+# ==============================================================================
+options(java.parameters = "-Xmx4g")
+
 # pacotes ----
-library(BigDataPE)
 library(cli)
 library(data.table)
 library(DBI)
@@ -12,6 +16,8 @@ library(jsonlite)
 library(lubridate)
 library(purrr)
 library(readr)
+library(rJava)
+library(RJDBC)
 library(RPostgres)
 library(stringr)
 library(tidyr)
@@ -21,14 +27,12 @@ is_linux <- Sys.info()["sysname"] == "Linux"
 if (is_linux) Sys.setlocale(locale = "pt_BR.utf8")
 
 # Resolução de caminhos centralizados se paths.R estiver disponível
-if (file.exists("R/paths.R")) {
-  source("R/paths.R")
-} else if (file.exists("paths.R")) {
-  source("paths.R")
-} else if (file.exists("../paths.R")) {
-  source("../paths.R")
-} else if (file.exists("etl/paths.R")) {
-  source("etl/paths.R")
+caminhos_paths <- c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "../paths.R", "etl/paths.R")
+for (p in caminhos_paths) {
+  if (file.exists(p)) {
+    source(p)
+    break
+  }
 }
 
 # Diretórios Dinâmicos: compatibilidade total Local (Windows) vs Servidor (Linux)
@@ -44,19 +48,33 @@ DIR_SAIDA <- if (is_linux) {
   if (exists("DIR_OUT_AURORA") && dir.exists(DIR_OUT_AURORA)) DIR_OUT_AURORA else "C:/dados/aurora"
 }
 
-## 1.2 Tokens de Banco de Dados ----
-config_candidates <- c(
+## 1.2 Configuração de Conexão JDBC (Trino) ----
+config_candidates <- unique(c(
   file.path(DIR_BASE, "config.yml"),
   file.path(DIR_BASE, "licitacoes/config.yml"),
+  file.path(DIR_SAIDA, "config.yml"),
+  if (exists("DIR_RAW_AURORA")) file.path(DIR_RAW_AURORA, "config.yml"),
+  if (exists("DIR_OUT_AURORA")) file.path(DIR_OUT_AURORA, "config.yml"),
+  file.path("data", "config.yml"),
   "config.yml"
-)
+))
 config_path <- config_candidates[file.exists(config_candidates)][1]
-config_tokens <- config::get('tokens', file = config_path)
 
-bdpe_store_token(
-  'licitações',
-  config_tokens$sgc_processos
-)
+jar_candidates <- unique(c(
+  file.path(DIR_BASE, "trino-jdbc-468.jar"),
+  file.path(DIR_SAIDA, "trino-jdbc-468.jar"),
+  if (exists("DIR_RAW_AURORA")) file.path(DIR_RAW_AURORA, "trino-jdbc-468.jar"),
+  if (exists("DIR_OUT_AURORA")) file.path(DIR_OUT_AURORA, "trino-jdbc-468.jar"),
+  file.path("data", "trino-jdbc-468.jar"),
+  "trino-jdbc-468.jar",
+  file.path(DIR_BASE, "trino-jdbc-453.jar"),
+  file.path(DIR_SAIDA, "trino-jdbc-453.jar"),
+  if (exists("DIR_RAW_AURORA")) file.path(DIR_RAW_AURORA, "trino-jdbc-453.jar"),
+  if (exists("DIR_OUT_AURORA")) file.path(DIR_OUT_AURORA, "trino-jdbc-453.jar"),
+  file.path("data", "trino-jdbc-453.jar"),
+  "trino-jdbc-453.jar"
+))
+jar_path <- jar_candidates[file.exists(jar_candidates)][1]
 
 # Define o caminho onde o cache será salvo
 arquivo_cache <- file.path(DIR_SAIDA, "dados_licitacoes_cache.rds")
@@ -77,6 +95,11 @@ parse_json_seguro <- purrr::possibly(
   otherwise = NULL
 )
 
+parse_datetime_seguro <- function(x) {
+  if (inherits(x, "POSIXt")) return(x)
+  lubridate::ymd_hms(as.character(x))
+}
+
 # 1. Lógica para decidir se precisa baixar
 baixar_novo <- TRUE
 
@@ -90,17 +113,39 @@ if (file.exists(arquivo_cache)) {
   }
 }
 
-# 2. Executa a requisição com tryCatch para lidar com falhas
+# 2. Executa a consulta JDBC (Trino) com tryCatch para lidar com falhas
 dados_licitacoes <- tryCatch({
   
   if (baixar_novo) {
-    cli::cli_alert_info("Iniciando download da API (cache antigo ou inexistente)...")
+    cli::cli_alert_info("Iniciando consulta via JDBC no Trino (cache antigo ou inexistente)...")
     
-    dados_brutos <- BigDataPE::bdpe_fetch_data(
-      base_name = "licitações",
-      verbosity = 1,
-      limit = Inf
+    if (is.na(config_path)) {
+      stop("Arquivo config.yml não encontrado em: ", paste(unique(dirname(config_candidates)), collapse = ", "))
+    }
+    if (is.na(jar_path)) {
+      stop(
+        "Driver JDBC do Trino (trino-jdbc-468.jar / trino-jdbc-453.jar) não encontrado em: ",
+        paste(unique(dirname(jar_candidates)), collapse = ", ")
+      )
+    }
+    
+    config_bdpe <- config::get("bdpe", file = config_path)
+    
+    drv <- JDBC(
+      driverClass = "io.trino.jdbc.TrinoDriver",
+      classPath = jar_path
+    )
+    url <- glue::glue(
+      "jdbc:trino://{config_bdpe$db_host}:{config_bdpe$db_port}?SSL=true&user={config_bdpe$db_user}&password={config_bdpe$db_pass}"
+    )
+    
+    con <- dbConnect(drv, url)
+    
+    dados_brutos <- tryCatch(
+      dbGetQuery(con, "SELECT * FROM servico_hive.ingestedata.sgc_processos"),
+      finally = try(dbDisconnect(con), silent = TRUE)
     ) %>%
+      tibble::as_tibble() %>%
       janitor::clean_names()
     
     # -------------------------------------------------------------------------
@@ -123,9 +168,9 @@ dados_licitacoes <- tryCatch({
     
     dados <- dados_brutos %>%
       mutate(
-        created_at = ymd_hms(created_at),
-        updated_at = ymd_hms(updated_at),
-        stage_started_at = ymd_hms(stage_started_at),
+        created_at = parse_datetime_seguro(created_at),
+        updated_at = parse_datetime_seguro(updated_at),
+        stage_started_at = parse_datetime_seguro(stage_started_at),
         created_date = as.Date(created_at),
         updated_date = as.Date(updated_at),
         stage_started_date = as.Date(stage_started_at),
@@ -215,14 +260,14 @@ dados_licitacoes <- tryCatch({
   }
   
 }, error = function(e) {
-  # 3. Lógica de Fallback (Se der qualquer erro na API, ele cai aqui)
-  cli::cli_alert_danger(glue::glue("Falha ao baixar da API. Erro original: {e$message}"))
+  # 3. Lógica de Fallback (Se der qualquer erro no JDBC/Trino, ele cai aqui)
+  cli::cli_alert_danger(glue::glue("Falha ao consultar Trino via JDBC. Erro original: {e$message}"))
   
   if (file.exists(arquivo_cache)) {
     cli::cli_alert_warning("Ativando contingência: Carregando a última versão local salva no cache.")
     return(readRDS(arquivo_cache))
   } else {
-    stop("Falha na API e nenhum cache local foi encontrado em ", DIR_SAIDA)
+    stop("Falha na consulta JDBC ao Trino e nenhum cache local foi encontrado em ", DIR_SAIDA)
   }
 })
 
@@ -377,11 +422,8 @@ dados_licitacoes2 <- dados_licitacoes %>%
 
 # 1. Salva em RDS (backup e compatibilidade)
 saveRDS(dados_licitacoes2, file.path(DIR_SAIDA, "dados_licitacoes.rds"))
-
 saveRDS(dados_lotes_itens, file.path(DIR_SAIDA, "dados_lotes_itens.rds"))
-
 saveRDS(dados_pncp, file.path(DIR_SAIDA, "dados_pncp.rds"))
-
 saveRDS(dados_item_pncp, file.path(DIR_SAIDA, "dados_item_pncp.rds"))
 
 dados_carga <- tibble::tibble(
@@ -391,13 +433,9 @@ saveRDS(dados_carga, file.path(DIR_SAIDA, "dados_carga.rds"))
 
 # 2. Salva em JSON (Backend Go ultraleve Aurora)
 cli::cli_alert_info("Exportando dados em formato JSON para o backend Go...")
-
 jsonlite::write_json(dados_licitacoes2, file.path(DIR_SAIDA, "dados_licitacoes.json"), auto_unbox = TRUE)
-
 jsonlite::write_json(dados_item_pncp, file.path(DIR_SAIDA, "dados_item_pncp.json"), auto_unbox = TRUE)
-
 jsonlite::write_json(dados_carga, file.path(DIR_SAIDA, "dados_carga.json"), auto_unbox = TRUE)
-
 cli::cli_alert_success(paste("Arquivos JSON e RDS gerados com sucesso em:", DIR_SAIDA))
 
 dados_licitacoes2 %>% count(is_atrasado, status_prazo, is.na(dias_desde_analise_sei))
