@@ -19,7 +19,7 @@ library(RPostgres)
 folder_id <- "1kcNqyfhaSQR3Tf5VpyuTb6R0g3LfM-3Q"
 
 drive_auth(
-  path = "data/r-sheets-hugo-0788cc358cb5.json",
+  path = "data/r-sheets-hugo-5cbf046d3e22.json",
   scopes = "https://www.googleapis.com/auth/drive"
 )
 

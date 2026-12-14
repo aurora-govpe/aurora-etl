@@ -45,7 +45,7 @@ if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- file.path(DIR_ETL, "data")
 # ------------------------------------------------------------------------------
 # 3. AUTENTICAÇÃO GOOGLE
 # ------------------------------------------------------------------------------
-AUTH_PATH <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+AUTH_PATH <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(AUTH_PATH)) {
   gs4_auth(path = AUTH_PATH, scopes = "https://www.googleapis.com/auth/spreadsheets")

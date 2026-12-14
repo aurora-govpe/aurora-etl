@@ -41,7 +41,7 @@ library(transferegovr)
 library(writexl)
 
 # 1. Autenticação via JSON ----
-drive_auth(path = "data/r-sheets-hugo-0788cc358cb5.json")
+drive_auth(path = "data/r-sheets-hugo-5cbf046d3e22.json")
 
 pasta_id <- "1OgHNEJq5p9Jb8WRi_Fwx1CvDe2qwWKYY" 
 

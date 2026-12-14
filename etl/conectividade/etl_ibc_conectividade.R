@@ -5,7 +5,7 @@ library(tidyverse)
 
 # 1. Autenticação com a Conta de Serviço (Service Account JSON)
 drive_auth(
-  path = "data/r-sheets-hugo-0788cc358cb5.json"
+  path = "data/r-sheets-hugo-5cbf046d3e22.json"
 )
 
 # 2. ID da Pasta extraído da URL do Google Drive

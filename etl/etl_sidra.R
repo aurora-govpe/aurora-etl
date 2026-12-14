@@ -8,7 +8,7 @@ options("openxlsx2.dateFormat" = "dd/mm/yyyy")
 
 # --- Configuração ---
 FOLDER_ID <- "1mdu_EQtlV4PvcXpg10XC0MXXEuNoZfnf"
-AUTH_PATH <- "data/r-sheets-hugo-0788cc358cb5.json"
+AUTH_PATH <- "data/r-sheets-hugo-5cbf046d3e22.json"
 LOCAL_PATH <- "data/ibge"
 
 if (!dir.exists(LOCAL_PATH)) dir.create(LOCAL_PATH, recursive = TRUE)

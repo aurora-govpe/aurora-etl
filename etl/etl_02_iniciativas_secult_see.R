@@ -95,7 +95,7 @@ glimpse(dados_convenios_secult)
 # ------------------------------------------------------------------------------
 
 # 2.1 Autenticação Google Sheets via DIR_RAW_AURORA
-googlesheets_token_path <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+googlesheets_token_path <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(googlesheets_token_path)) {
   gs4_auth(

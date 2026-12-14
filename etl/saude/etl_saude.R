@@ -53,10 +53,10 @@ dir.create(dir_json_out, recursive = TRUE, showWarnings = FALSE)
 # ------------------------------------------------------------------------------
 # 3. AUTENTICAÇÃO GOOGLE
 # ------------------------------------------------------------------------------
-auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))) {
-  file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))) {
+  file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 } else {
-  "data/r-sheets-hugo-0788cc358cb5.json"
+  "data/r-sheets-hugo-5cbf046d3e22.json"
 }
 
 if (file.exists(auth_path)) {
@@ -67,7 +67,7 @@ if (file.exists(auth_path)) {
 }
 
 ## Indicadores de Saúde (Base 1: Produção e Leitos SIH/SIA/CNES) ----
-url_saude <- "https://docs.google.com/spreadsheets/d/1kzg9YadWNyE0XlT3RVav47z86Ol22rtg86RSNZ2aAwk/edit?gid=721036516#gid=721036516"
+url_saude <- "https://docs.google.com/spreadsheets/d/132CX25xUhr_Xj0acwsHPhwyEevK4Y8lYPAbEPed6VCY/edit?gid=1785123641#gid=1785123641"
 caminho_temp_saude <- tempfile(fileext = ".xlsx")
 
 drive_download(file = googledrive::as_id(url_saude), path = caminho_temp_saude, overwrite = TRUE)

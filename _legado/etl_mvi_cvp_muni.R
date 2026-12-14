@@ -11,7 +11,7 @@ library(tidyr)
 if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("paths.R")) source("paths.R") else if (file.exists("../paths.R")) source("../paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
 
 ## config ----
-AUTH_PATH <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))) file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json") else file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"
+AUTH_PATH <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))) file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json") else file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"
 
 gs4_auth(
   path = AUTH_PATH,

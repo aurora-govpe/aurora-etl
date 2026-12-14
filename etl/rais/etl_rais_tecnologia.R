@@ -11,7 +11,7 @@ library(readxl)
 library(tidyverse)
 
 # 1. Configuração do Caminho e Autenticação Dinâmica ----
-json_path <- "data/r-sheets-hugo-0788cc358cb5.json"
+json_path <- "data/r-sheets-hugo-5cbf046d3e22.json"
 
 # Autenticar a sessão do BigQuery com a conta de serviço
 bq_auth(path = json_path)

@@ -15,7 +15,7 @@ pasta_scripts <- if (dir.exists("etl")) "etl" else "."
 
 # 2. Definição do escopo de execução -------------------------------------------
 # Opções: "diario", "semanal", "mensal", "bimestral", "anual", "legado", "servidor"
-periodicidade <- "diario"  # Altere conforme necessário
+periodicidade <- "semanal"  # Altere conforme necessário
 
 # 3. Dicionário de rotinas por periodicidade -----------------------------------
 # DICA: Use caminhos relativos à pasta_scripts (ou à raiz do projeto, se fora de etl/)
@@ -59,6 +59,7 @@ rotinas <- list(
   
   # ROTINAS MENSAIS
   mensal = c(
+    'saude/etl_saude.R',
     'rpa/agua/rpa_compesa.py',
     'rpa/transporte/rpa_anac_dados_estatisticos.py',
     'rpa/agua/rpa_apac_reservatorios.py',

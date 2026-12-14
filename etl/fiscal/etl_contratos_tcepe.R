@@ -20,7 +20,7 @@ library(tceper)
 folder_id <- "1YqT6F8X0HR46ChKtPi2JnplAkw4YxM-y"
 
 drive_auth(
-  path = "data/r-sheets-hugo-0788cc358cb5.json",
+  path = "data/r-sheets-hugo-5cbf046d3e22.json",
   scopes = "https://www.googleapis.com/auth/drive"
 )
 

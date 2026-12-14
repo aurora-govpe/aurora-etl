@@ -9,7 +9,7 @@ library(tidyr)
 
 # 1. Autenticação via googledrive ----
 drive_auth(
-  path = file.path("data", "r-sheets-hugo-0788cc358cb5.json")
+  path = file.path("data", "r-sheets-hugo-5cbf046d3e22.json")
 )
 
 # extrair e tratar ----

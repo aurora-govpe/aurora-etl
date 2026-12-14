@@ -45,7 +45,7 @@ if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- file.path(DIR_ETL, "data")
 if (!exists("DIR_DADOS"))      DIR_DADOS      <- DIR_OUT_AURORA
 
 # Autenticação Google Drive / Sheets via DIR_RAW_AURORA
-google_token_hugo <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+google_token_hugo <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(google_token_hugo)) {
   drive_auth(cache = FALSE, path = google_token_hugo)

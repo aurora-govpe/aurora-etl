@@ -189,7 +189,7 @@ if (file.exists(google_token_eco)) {
 }
 
 # 7.2. Credencial Secundária do Google (Conta Hugo - Responsável por bases restritas)
-google_token_hugo <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+google_token_hugo <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(google_token_hugo)) {
   # Autentica no Google Sheets para a conta do Hugo

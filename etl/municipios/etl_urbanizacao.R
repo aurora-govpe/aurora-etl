@@ -51,7 +51,7 @@ if (!exists("DIR_DADOS_AURORA_MUNI")) {
 }
 
 # Autenticação Google Drive / Sheets ancorada em DIR_RAW_AURORA
-google_token_hugo <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+google_token_hugo <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(google_token_hugo)) {
   drive_auth(cache = FALSE, path = google_token_hugo)

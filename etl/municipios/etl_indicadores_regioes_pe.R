@@ -144,10 +144,10 @@ somar_por_rd <- function(df_mun) {
 # ------------------------------------------------------------------------------
 # 4. AUTENTICAÇÃO GOOGLE E DICIONÁRIO DE INDICADORES
 # ------------------------------------------------------------------------------
-auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json"))) {
-  file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+auth_path <- if (file.exists(file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))) {
+  file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 } else {
-  "data/r-sheets-hugo-0788cc358cb5.json"
+  "data/r-sheets-hugo-5cbf046d3e22.json"
 }
 
 if (file.exists(auth_path)) {
@@ -881,7 +881,7 @@ df_indicadores_rd_final_xlsx <- df_indicadores_rd_final %>%
 
 cli::cli_alert_info("Iniciando exportação para o Google Sheets...")
 
-google_token_path <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-0788cc358cb5.json")
+google_token_path <- file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json")
 
 if (file.exists(google_token_path)) {
   googlesheets4::gs4_auth(path = google_token_path)
