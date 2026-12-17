@@ -37,7 +37,7 @@ for (p in caminhos_paths) {
 
 # Diretórios Dinâmicos: compatibilidade total Local (Windows) vs Servidor (Linux)
 DIR_BASE <- if (is_linux) {
-  if (dir.exists("/srv/rotinas")) "/srv/rotinas" else "/srv/dados_brutos/aurora"
+  if (dir.exists("/srv/rotinas")) "/srv/rotinas" else "/srv/dados/licitacoes"
 } else {
   if (exists("DIR_RAW_AURORA") && dir.exists(DIR_RAW_AURORA)) DIR_RAW_AURORA else "C:/dados/dados brutos/aurora"
 }
