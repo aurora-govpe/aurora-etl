@@ -164,18 +164,12 @@ df_raw_atividades <- tryCatch({
   NULL
 })
 
-# 4. Gravação da Camada Bruta (Prata / RDS) -------------------------------------
-lista_bruto <- list(
-  taxas = df_raw_taxas,
-  forca_trabalho = df_raw_ft,
-  rendimento_geral = df_raw_rend,
-  rendimento_atividades = df_raw_atividades,
-  extracao_data = Sys.time()
-)
-
-raw_rds_path <- file.path(dir_raw_econ, "pnadc_mercado_trabalho_bruto.rds")
-saveRDS(lista_bruto, raw_rds_path)
-cat(glue("💾 [Prata] Camada bruta salva em: {raw_rds_path}\n"))
+# 4. Gravação da Camada Bruta (Prata / Parquet) ---------------------------------
+if (!is.null(df_raw_taxas))        arrow::write_parquet(df_raw_taxas,        file.path(dir_raw_econ, "pnadc_taxas_bruto.parquet"))
+if (!is.null(df_raw_ft))           arrow::write_parquet(df_raw_ft,           file.path(dir_raw_econ, "pnadc_forca_trabalho_bruto.parquet"))
+if (!is.null(df_raw_rend))         arrow::write_parquet(df_raw_rend,         file.path(dir_raw_econ, "pnadc_rendimento_geral_bruto.parquet"))
+if (!is.null(df_raw_atividades))   arrow::write_parquet(df_raw_atividades,   file.path(dir_raw_econ, "pnadc_rendimento_atividades_bruto.parquet"))
+cat(glue("💾 [Prata] Camada bruta salva em Parquet em: {dir_raw_econ}\n"))
 
 # 5. Tratamento, Limpeza e Padronização -----------------------------------------
 parse_periodo_pnad <- function(periodo_str) {

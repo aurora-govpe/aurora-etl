@@ -87,18 +87,28 @@ locais_iniciativas %>%
 # 2. CARREGAMENTO DE BASES TRANSVERSAIS E DERIVADAS
 # ------------------------------------------------------------------------------
 
-# 2.1 DER / Mulungu e Geometrias de Obras/Projetos via DIR_RAW_AURORA e DIR_DADOS
-mulungu_path <- file.path(DIR_RAW_AURORA, "base_mulungu_aurora.rds")
-base_mulungu_aurora <- if (file.exists(mulungu_path)) read_rds(mulungu_path) %>% mutate(fonte = "DER") else NULL
+# 2.1 DER / Mulungu e Geometrias de Obras/Projetos via DIR_OUT_AURORA / DIR_DADOS
+mulungu_path <- if (file.exists(file.path(DIR_DADOS, "parquet/base_mulungu_aurora.parquet"))) {
+  file.path(DIR_DADOS, "parquet/base_mulungu_aurora.parquet")
+} else {
+  file.path(DIR_DADOS, "base_mulungu_aurora.parquet")
+}
+if (exists("s3_ensure_path")) try(s3_ensure_path(mulungu_path), silent = TRUE)
+base_mulungu_aurora <- if (file.exists(mulungu_path)) arrow::read_parquet(mulungu_path, mmap = FALSE) %>% mutate(fonte = "DER") else NULL
 
-geom_obras_path     <- file.path(DIR_DADOS, "obras_notion_geometrias2.rds")
-geometrias_obras    <- if (file.exists(geom_obras_path)) read_rds(geom_obras_path) else NULL
+geom_obras_path     <- file.path(DIR_DADOS, "geojson/obras_notion_geometrias2.geojson")
+if (exists("s3_ensure_path")) try(s3_ensure_path(geom_obras_path), silent = TRUE)
+geometrias_obras    <- if (file.exists(geom_obras_path)) sf::st_read(geom_obras_path, quiet = TRUE) else NULL
 
-geom_proj_path      <- file.path(DIR_DADOS, "projetos_geometrias.rds")
-geometrias_projetos <- if (file.exists(geom_proj_path)) read_rds(geom_proj_path) else NULL
+geom_proj_path      <- file.path(DIR_DADOS, "geojson/projetos_geometrias.geojson")
+if (exists("s3_ensure_path")) try(s3_ensure_path(geom_proj_path), silent = TRUE)
+geometrias_projetos <- if (file.exists(geom_proj_path)) sf::st_read(geom_proj_path, quiet = TRUE) else NULL
 
 
 # 2.2 Programas Sociais: Mães de Pernambuco (BDPE)
+maes_backup_pqt <- file.path(DIR_RAW_AURORA, "maes_raw.parquet")
+maes_backup_rds <- file.path(DIR_RAW_AURORA, "maes_raw.rds")
+
 maes_raw <- tryCatch(
   {
     dados <- bdpe_fetch_data("maespe_beneficiarias_municipio", verbosity = 1) %>% as_tibble()
@@ -107,18 +117,41 @@ maes_raw <- tryCatch(
   },
   error = function(e) {
     cli_alert_warning("Falha na API BDPE ({e$message}). Carregando base local de backup...")
-    read_rds(file.path(DIR_RAW_AURORA, "maes_raw.rds"))
+    if (exists("s3_ensure_path")) try(s3_ensure_path(maes_backup_pqt), silent = TRUE)
+    if (file.exists(maes_backup_pqt)) {
+      arrow::read_parquet(maes_backup_pqt, mmap = FALSE)
+    } else {
+      if (exists("s3_ensure_path")) try(s3_ensure_path(maes_backup_rds), silent = TRUE)
+      if (file.exists(maes_backup_rds)) {
+        read_rds(maes_backup_rds)
+      } else {
+        csv_maes <- sort(list.files(DIR_RAW_AURORA, pattern = "^maespe_beneficiarias_municipio_.*\\.csv$", full.names = TRUE), decreasing = TRUE)
+        if (length(csv_maes) > 0) {
+          cli_alert_info("Carregando fallback CSV: {.path {csv_maes[1]}}")
+          readr::read_delim(csv_maes[1], delim = ";", show_col_types = FALSE)
+        } else {
+          cli_abort("Nenhum backup de Mães de Pernambuco encontrado em {.path {DIR_RAW_AURORA}}.")
+        }
+      }
+    }
   }
 )
 
 # Salva cópia de segurança local no diretório de dados brutos
-write_rds(maes_raw, file.path(DIR_RAW_AURORA, "maes_raw.rds"))
+arrow::write_parquet(maes_raw, maes_backup_pqt)
+
+pe_ref_maes <- pe_sf %>%
+  st_drop_geometry() %>%
+  janitor::clean_names() %>%
+  transmute(ibge7 = as.character(ibge7), municipio)
 
 maes_pe <- maes_raw %>%
   rename(ibge7 = cod_mun_ibge) %>%
+  mutate(ibge7 = as.character(ibge7)) %>%
+  select(-any_of("municipio")) %>%
   filter(periodicidade == "p") %>%
   left_join(
-    pe_sf %>% st_drop_geometry() %>% select(ibge7, municipio = Município),
+    pe_ref_maes,
     by = "ibge7"
   ) %>%
   mutate(
@@ -169,7 +202,7 @@ cofinanciamento <- if (file.exists(cofinanciamento_path)) {
 # ------------------------------------------------------------------------------
 df_iniciativas <- locais_iniciativas %>% 
   bind_rows(maes_pe %>% mutate(fonte = "SAS")) %>% 
-  bind_rows(cofinanciamento %>% mutate(fonte = "SAS")) %>%
+  { if (!is.null(cofinanciamento)) bind_rows(., cofinanciamento %>% mutate(fonte = "SAS")) else . } %>%
   mutate(
     secretaria = case_when(
       secretaria %in% c("ADEPE", "COPERGÁS", "PORTO DO RECIFE") ~ "SDEC",
@@ -518,14 +551,17 @@ shared_iniciativas %>%
 teste <- shared_iniciativas %>% 
   filter(secretaria_unidade == "SEDUH - SEHAB") 
 
-caminho_demo <- file.path(DIR_DADOS_AURORA_MUNI, "df_demografia_pe.rds")
+caminho_demo <- file.path(DIR_DADOS_AURORA_MUNI, "parquet/df_demografia_pe.parquet")
+if (exists("s3_ensure_path")) try(s3_ensure_path(caminho_demo), silent = TRUE)
 
 if (file.exists(caminho_demo)) {
-  df_demo <- readRDS(caminho_demo)
+  df_demo <- arrow::read_parquet(caminho_demo, mmap = FALSE)
+  if (inherits(df_demo, "sf")) {
+    df_demo <- st_drop_geometry(df_demo)
+  }
   
   # Cria o dicionário
   dicionario_ibge <- df_demo %>% 
-    st_drop_geometry() %>% 
     select(municipio, ibge7) %>% 
     mutate(
       municipio_norm = norm_mun_ini(municipio),
@@ -543,7 +579,7 @@ if (file.exists(caminho_demo)) {
   
   cli_alert_success("Código IBGE de 6 dígitos cruzado com sucesso na base shared_iniciativas.")
 } else {
-  cli_alert_warning("df_demografia_pe.rds não encontrado. Base shared_iniciativas continuará sem cod_ibge.")
+  cli_alert_warning("df_demografia_pe.parquet não encontrado. Base shared_iniciativas continuará sem cod_ibge.")
 }
 
 
@@ -655,19 +691,6 @@ cli_alert_success("Camadas GeoJSON gravadas em: {DIR_EXPORT_GEOJSON}")
 # ------------------------------------------------------------------------------
 # 7.3 DEMAIS ARQUIVOS (PASTA GERAL: data/)
 # ------------------------------------------------------------------------------
-# Arquivos RDS locais de uso operacional
-write_rds(
-  shared_iniciativas %>% distinct(secretaria, secretaria_unidade) %>% arrange(secretaria_unidade),
-  file.path(DIR_EXPORT_DATA, "secretarias_unidades.rds")
-)
-
-write_rds(base_aurora, file.path(DIR_EXPORT_DATA, "iniciativas.rds"))
-write_rds(shared_iniciativas, file.path(DIR_EXPORT_DATA, "shared_iniciativas.rds"))
-
-if (exists("geometrias_obras") && !is.null(geometrias_obras)) {
-  write_rds(geometrias_obras, file.path(DIR_EXPORT_DATA, "geometrias_obras.rds"))
-}
-
 # Planilha consolidada de conferência
 shared_iniciativas %>% 
   select(secretaria, secretaria_unidade, eixo_estrategico, iniciativa_estrategica, produto) %>% 

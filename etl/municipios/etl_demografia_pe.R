@@ -227,37 +227,30 @@ dir.create(dir_raw_ibge, recursive = TRUE, showWarnings = FALSE)
 dir.create(dir_parquet_out, recursive = TRUE, showWarnings = FALSE)
 dir.create(dir_parquet_raw_ibge, recursive = TRUE, showWarnings = FALSE)
 
-## 6.1 Tabelas auxiliares em DIR_OUT_AURORA (Excel, RDS e Parquet)
+## 6.1 Tabelas auxiliares em DIR_OUT_AURORA (Excel e Parquet)
 writexl::write_xlsx(dados_populacao_mun_pe, file.path(DIR_OUT_AURORA, "dados_populacao_mun_pe.xlsx"))
 writexl::write_xlsx(dados_area_pe,          file.path(DIR_OUT_AURORA, "dados_area_mun_pe.xlsx"))
-readr::write_rds(dados_populacao_mun_pe,   file.path(DIR_OUT_AURORA, "dados_populacao_mun_pe.rds"))
-readr::write_rds(dados_area_pe,             file.path(DIR_OUT_AURORA, "dados_area_mun_pe.rds"))
 arrow::write_parquet(dados_populacao_mun_pe, file.path(dir_parquet_out, "dados_populacao_mun_pe.parquet"))
 arrow::write_parquet(dados_area_pe,          file.path(dir_parquet_out, "dados_area_mun_pe.parquet"))
 
 ## Backup das tabelas auxiliares em DIR_RAW_AURORA/ibge
 writexl::write_xlsx(dados_populacao_mun_pe, file.path(dir_raw_ibge, "dados_populacao_mun_pe.xlsx"))
 writexl::write_xlsx(dados_area_pe,          file.path(dir_raw_ibge, "dados_area_mun_pe.xlsx"))
-readr::write_rds(dados_populacao_mun_pe,   file.path(dir_raw_ibge, "dados_populacao_mun_pe.rds"))
-readr::write_rds(dados_area_pe,             file.path(dir_raw_ibge, "dados_area_mun_pe.rds"))
 arrow::write_parquet(dados_populacao_mun_pe, file.path(dir_parquet_raw_ibge, "dados_populacao_mun_pe.parquet"))
 arrow::write_parquet(dados_area_pe,          file.path(dir_parquet_raw_ibge, "dados_area_mun_pe.parquet"))
 
-## 6.2 Base Demográfica Principal (RDS, Parquet e GeoJSON)
-caminho_rds_out     <- file.path(DIR_OUT_AURORA, "df_demografia_pe.rds")
+## 6.2 Base Demográfica Principal (Parquet e GeoJSON)
 caminho_parquet_out <- file.path(dir_parquet_out, "df_demografia_pe.parquet")
 caminho_geo_out     <- file.path(DIR_OUT_AURORA, "df_demografia_pe.geojson")
 
-readr::write_rds(df_demografia_pe_plano, caminho_rds_out)
 arrow::write_parquet(df_demografia_pe_plano, caminho_parquet_out)
 geojsonsf::sf_geojson(df_demografia_pe) %>% writeLines(caminho_geo_out)
 
 # Cópia de redundância em DIR_RAW_AURORA/ibge
-readr::write_rds(df_demografia_pe_plano, file.path(dir_raw_ibge, "df_demografia_pe.rds"))
 arrow::write_parquet(df_demografia_pe_plano, file.path(dir_parquet_raw_ibge, "df_demografia_pe.parquet"))
 geojsonsf::sf_geojson(df_demografia_pe) %>% writeLines(file.path(dir_raw_ibge, "df_demografia_pe.geojson"))
 
-cli_alert_success("Bases locais exportadas com sucesso (Excel, RDS, Parquet e GeoJSON).")
+cli_alert_success("Bases locais exportadas com sucesso (Excel, Parquet e GeoJSON).")
 
 # ------------------------------------------------------------------------------
 # 7. EXPORTAÇÃO E SINCRONIZAÇÃO NO GOOGLE DRIVE

@@ -91,9 +91,9 @@ relatorio_carga  <- list()
 
 for (ano_ref in anos_analise) {
   eh_corrente   <- (ano_ref == ano_corrente)
-  arq_cache_ano <- file.path(dir_prata_anos, sprintf("sicor_pe_%d.rds", ano_ref))
+  arq_cache_ano <- file.path(dir_prata_anos, sprintf("sicor_pe_%d.parquet", ano_ref))
   
-  df_cache     <- if (file.exists(arq_cache_ano)) readRDS(arq_cache_ano) else NULL
+  df_cache     <- if (file.exists(arq_cache_ano)) arrow::read_parquet(arq_cache_ano, mmap = FALSE) else NULL
   cache_valido <- validar_df_anual(df_cache, is_corrente = eh_corrente)
   
   # Anos consolidados (< ano corrente) já validados em cache NÃO batem na API
@@ -144,7 +144,7 @@ for (ano_ref in anos_analise) {
     }
     
     if (validar_df_anual(df_api, is_corrente = eh_corrente)) {
-      saveRDS(df_api, arq_cache_ano)
+      arrow::write_parquet(df_api, arq_cache_ano)
       cat(glue::glue("   ✔️ {nrow(df_api)} linhas extraídas e salvas em cache ({basename(arq_cache_ano)}).\n"))
       df_ano <- df_api
       origem <- "API_ATUALIZADO"
@@ -197,9 +197,9 @@ if (length(anos_faltantes) > 0) {
 df_sicor_bruto <- bind_rows(dados_acumulados)
 
 # 5. Gravação do snapshot consolidado Prata e Camada Ouro (Parquet) -------------
-arquivo_prata_rds <- file.path(dir_prata, "credito_rural_sicor_bruto.rds")
-saveRDS(df_sicor_bruto, arquivo_prata_rds)
-cat(glue::glue("\n💾 [Prata] Snapshot consolidado salvo em: {arquivo_prata_rds}\n"))
+arquivo_prata_pqt <- file.path(dir_prata, "credito_rural_sicor_bruto.parquet")
+arrow::write_parquet(df_sicor_bruto, arquivo_prata_pqt)
+cat(glue::glue("\n💾 [Prata] Snapshot consolidado salvo em: {arquivo_prata_pqt}\n"))
 
 cat("⚙️ Consolidando totais municipais de Crédito Rural (2023–2026)...\n")
 

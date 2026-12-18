@@ -83,8 +83,6 @@ iatur_uf_completo <- dados %>%
   arrange(uf_codigo, tipo_codigo, var_codigo, data) %>% 
   filter(variavel == "PMS - Número-índice com ajuste sazonal (2022=100)")
 
-iatur_uf_completo %>% View()
-
 # 5. Exportação para Diretório de Saída Padronizado (DIR_OUT) ------------------
 if (!dir.exists(DIR_DADOS)) {
   dir.create(DIR_DADOS, recursive = TRUE)

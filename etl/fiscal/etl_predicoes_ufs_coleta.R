@@ -27,10 +27,17 @@ if (file.exists("R/paths.R")) {
 if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
 
 dir_out_fiscal <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora"
-dir.create(dir_out_fiscal, showWarnings = FALSE, recursive = TRUE)
+dir_coleta_pqt <- file.path(dir_out_fiscal, "parquet", "predicoes_ufs")
+dir.create(dir_coleta_pqt, showWarnings = FALSE, recursive = TRUE)
 
-caminho_cache_coleta <- file.path(dir_out_fiscal, "raw_predicoes_ufs.rds")
-with_garage_tunnel({ try(s3_ensure_local(caminho_cache_coleta), silent = TRUE) })
+caminho_tabela_ufs <- file.path(dir_coleta_pqt, "tabela_ufs.parquet")
+caminho_ipca       <- file.path(dir_coleta_pqt, "ipca.parquet")
+caminho_selic      <- file.path(dir_coleta_pqt, "selic.parquet")
+caminho_fpe        <- file.path(dir_coleta_pqt, "fpe.parquet")
+with_garage_tunnel({
+  try(s3_ensure_local(caminho_tabela_ufs), silent = TRUE)
+  try(s3_ensure_local(caminho_fpe), silent = TRUE)
+})
 
 cat("⚡ Iniciando coleta de séries mensais das 27 UFs para predições...\n")
 
@@ -127,22 +134,16 @@ baixar_rreo_mensal_uf <- function(ano, periodo, cod_ibge) {
   return(data.frame())
 }
 
-# Verificação ou Carregamento de Cache Local
-if (file.exists(caminho_cache_coleta)) {
-  cache_existente <- readRDS(caminho_cache_coleta)
-  cat("-> Cache pré-existente de séries carregado.\n")
-} else {
-  cache_existente <- list()
-}
+# Gravação da coleta em Parquet
+arrow::write_parquet(tabela_ufs,       caminho_tabela_ufs, compression = "snappy")
+arrow::write_parquet(ipca_sgs,         caminho_ipca,       compression = "snappy")
+arrow::write_parquet(selic_sgs,        caminho_selic,      compression = "snappy")
+arrow::write_parquet(df_fpe_historico, caminho_fpe,        compression = "snappy")
 
-objeto_coleta <- list(
-  tabela_ufs = tabela_ufs,
-  ipca = ipca_sgs,
-  selic = selic_sgs,
-  fpe = df_fpe_historico,
-  atualizado_em = Sys.time()
-)
-
-saveRDS(objeto_coleta, caminho_cache_coleta)
-with_garage_tunnel({ s3_sync_up(caminho_cache_coleta) })
-cat(sprintf("✅ Coleta de séries das 27 UFs finalizada com sucesso! Arquivo salvo em: %s\n", caminho_cache_coleta))
+with_garage_tunnel({
+  purrr::walk(
+    list(caminho_tabela_ufs, caminho_ipca, caminho_selic, caminho_fpe),
+    ~ if (file.exists(.x)) s3_sync_up(.x)
+  )
+})
+cat(sprintf("✅ Coleta de séries das 27 UFs finalizada com sucesso! Arquivos Parquet salvos em: %s\n", dir_coleta_pqt))

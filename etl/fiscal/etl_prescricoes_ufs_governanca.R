@@ -30,7 +30,14 @@ if (grepl("^(?:[A-Za-z]:/dados|/srv/dados)", caminho_painel_json, ignore.case = 
   with_garage_tunnel({ try(s3_ensure_local(caminho_painel_json), silent = TRUE) })
 }
 
-caminho_modelos_in <- file.path("data", "predicoes_modelos_ufs.rds")
+caminho_modelos_in <- if (file.exists(file.path(if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora", "json", "predicoes_modelos_ufs.json"))) {
+  file.path(if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora", "json", "predicoes_modelos_ufs.json")
+} else {
+  file.path("data", "predicoes_modelos_ufs.json")
+}
+if (grepl("^(?:[A-Za-z]:/dados|/srv/dados)", caminho_modelos_in, ignore.case = TRUE)) {
+  with_garage_tunnel({ try(s3_ensure_local(caminho_modelos_in), silent = TRUE) })
+}
 dir_out_app <- file.path("..", "aurora_fiscal", "data")
 dir.create(dir_out_app, showWarnings = FALSE, recursive = TRUE)
 
@@ -40,9 +47,9 @@ caminho_json_central <- file.path(if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA e
 cat("⚡ Consolidando governança, spending review e todas as 9 arrecadações para as 27 UFs...\n")
 
 if (!file.exists(caminho_modelos_in)) {
-  stop("Arquivo de modelos predicoes_modelos_ufs.rds não encontrado. Execute etl_predicoes_ufs_modelos.R primeiro.")
+  stop("Arquivo de modelos predicoes_modelos_ufs.json não encontrado. Execute etl_predicoes_ufs_modelos.R primeiro.")
 }
-modelos_ufs <- readRDS(caminho_modelos_in)
+modelos_ufs <- jsonlite::fromJSON(caminho_modelos_in, simplifyVector = TRUE)
 
 dados_painel_raw <- if (file.exists(caminho_painel_json)) {
   cat(sprintf("-> Carregando indicadores fiscais reais de: %s\n", caminho_painel_json))

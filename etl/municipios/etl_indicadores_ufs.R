@@ -1078,7 +1078,6 @@ extrair_turismo_uf <- function() {
 df_turismo_ufs <- extrair_turismo_uf() %>%
   filter(ano >= "2020")
 
-df_turismo_ufs %>% View()
 cli_alert_success("Turismo (IATUR - mensal) processado.")
 
 # ------------------------------------------------------------------------------
@@ -1129,24 +1128,17 @@ df_indicadores_ufs <- bind_rows(
 cli_alert_success("Base consolidada com {nrow(df_indicadores_ufs)} registros totais.")
 
 # ------------------------------------------------------------------------------
-# 7. EXPORTAÇÃO UNIFICADA (PARQUET & RDS)
+# 7. EXPORTAÇÃO UNIFICADA (PARQUET)
 # ------------------------------------------------------------------------------
 caminho_parquet_sub  <- file.path(dir_parquet_out, "df_indicadores_ufs.parquet")
 caminho_parquet_root <- file.path(DIR_OUT_AURORA, "df_indicadores_ufs.parquet")
-caminho_rds_root     <- file.path(DIR_OUT_AURORA, "df_indicadores_ufs.rds")
 
 # Gravação Parquet (Snappy)
 arrow::write_parquet(df_indicadores_ufs, caminho_parquet_sub,  compression = "snappy")
 arrow::write_parquet(df_indicadores_ufs, caminho_parquet_root, compression = "snappy")
 
-# Gravação RDS (Backup)
-readr::write_rds(df_indicadores_ufs, caminho_rds_root)
-
 cli_alert_success("Arquivos exportados com sucesso:")
 cli_alert_info("Parquet: {.path {caminho_parquet_sub}}")
-cli_alert_info("RDS:     {.path {caminho_rds_root}}")
-
-df_indicadores_ufs %>% View()
 
 # ------------------------------------------------------------------------------
 # 7.1 GERAÇÃO E EXPORTAÇÃO DE METADADOS (JSON PARA FRONTEND)

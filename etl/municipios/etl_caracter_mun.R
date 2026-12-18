@@ -444,7 +444,7 @@ df_cad_pessoas <- NULL
 for (nome_arq in arqs_vuln) {
   caminho_temp <- file.path(dir_vuln_local, nome_arq)
   s3_ensure_path(caminho_temp)
-  temp_df <- arrow::read_parquet(caminho_temp)
+  temp_df <- arrow::read_parquet(caminho_temp, mmap = FALSE)
   
   temp_df <- janitor::clean_names(temp_df)
   
@@ -465,7 +465,8 @@ df_agua_long <- df_agua_rede %>%
     values_transform = as.character  # <-- Resolve o conflito de tipos na hora do empilhamento
   ) %>%
   mutate(
-    ano = as.numeric(str_extract(referencia, "\\d{4}$")),
+    ref_chr = if (inherits(referencia, "Date") || inherits(referencia, "POSIXt")) format(referencia, "%m/%Y") else str_trim(as.character(referencia)),
+    ano = as.numeric(str_extract(ref_chr, "\\d{4}")),
     nm_indicador = case_when(
       nm_indicador_raw == "agua_distribuicao"     ~ "Domicílios com Água de Rede",
       nm_indicador_raw == "agua_poco"             ~ "Domicílios com Água de Poço",
@@ -477,7 +478,7 @@ df_agua_long <- df_agua_rede %>%
       TRUE ~ nm_indicador_raw
     ),
     cod_municipio = as.character(codigo),
-    mes_referencia = referencia
+    mes_referencia = ref_chr
   ) %>%
   select(cod_municipio, nm_municipio = unidade_territorial, ano, nm_indicador, indicador, mes_referencia)
 
@@ -489,7 +490,8 @@ df_esgoto_long <- df_agua_esgoto %>%
     values_transform = as.character
   ) %>%
   mutate(
-    ano = as.numeric(str_extract(referencia, "\\d{4}$")),
+    ref_chr = if (inherits(referencia, "Date") || inherits(referencia, "POSIXt")) format(referencia, "%m/%Y") else str_trim(as.character(referencia)),
+    ano = as.numeric(str_extract(ref_chr, "\\d{4}")),
     nm_indicador = case_when(
       nm_indicador_raw == "esgoto_distribuicao"     ~ "Domicílios com Esgoto de Rede",
       nm_indicador_raw == "esgoto_fossa_septica"    ~ "Domicílios com Fossa Séptica",
@@ -504,7 +506,7 @@ df_esgoto_long <- df_agua_esgoto %>%
     ),
     cod_municipio = as.character(codigo),
     indicador = as.character(indicador), 
-    mes_referencia = referencia
+    mes_referencia = ref_chr
   ) %>%
   select(cod_municipio, nm_municipio = unidade_territorial, ano, nm_indicador, indicador, mes_referencia)
 
@@ -534,8 +536,8 @@ df_cad_pessoas_long <- df_cad_pessoas %>%
   select(cod_municipio, nm_municipio = unidade_territorial, ano, nm_indicador, indicador, mes_referencia)
 
 df_vulnerabilidade_long <- bind_rows(
-  df_agua_long        %>% mutate(mes_referencia = format(mes_referencia, "%m/%Y")), # ou as.character(mes_referencia)
-  df_esgoto_long      %>% mutate(mes_referencia = format(mes_referencia, "%m/%Y")), # ajuste conforme o tipo dele
+  df_agua_long        %>% mutate(mes_referencia = as.character(mes_referencia)),
+  df_esgoto_long      %>% mutate(mes_referencia = as.character(mes_referencia)),
   df_cad_pessoas_long %>% mutate(mes_referencia = as.character(mes_referencia))
 )
 
@@ -1227,22 +1229,20 @@ df_indicadores_final <- df_indicadores_empilhados %>%
   select(-val_num_temp) %>%
   ungroup()
 
+chk_san <- df_indicadores_final %>%
+  filter(sigla_indicador %in% c("pct_agua_rede", "pct_esgoto_rede")) %>%
+  mutate(v = suppressWarnings(as.numeric(indicador)))
+if (nrow(chk_san) == 0 || any(is.na(chk_san$ano)) || any(is.na(chk_san$v)) || any(chk_san$v < 0 | chk_san$v > 100)) {
+  cli_abort("Falha na validação de pct_agua_rede / pct_esgoto_rede: valores fora de [0, 100] ou ano NA detectados.")
+}
+
 cli_alert_success("Rankings estaduais calculados com sucesso.")
 
 # ------------------------------------------------------------------------------
-# 8. EXPORTAÇÃO LOCAL (RDS & PARQUET)
+# 8. EXPORTAÇÃO LOCAL (PARQUET)
 # ------------------------------------------------------------------------------
 
-# --- 8.1 RDS ---
-caminho_rds_out <- file.path(DIR_OUT_AURORA, "df_indicadores_empilhados.rds")
-readr::write_rds(df_indicadores_empilhados, caminho_rds_out)
-readr::write_rds(df_indicadores_final, file.path(DIR_OUT_AURORA, "df_indicadores_final.rds"))
-
-# Cópia defensiva em raw/ibge
-readr::write_rds(df_indicadores_empilhados, file.path(dir_raw_ibge, "df_indicadores_empilhados.rds"))
-cli_alert_success("Bases RDS salvas em {.path {DIR_OUT_AURORA}}.")
-
-# --- 8.2 Parquet Oficial dos Apps (Tabela Fato Enxuta - sem textos longos repetidos) ---
+# --- 8.1 Parquet Oficial dos Apps (Tabela Fato Enxuta - sem textos longos repetidos) ---
 cols_descritivas_redundantes <- c(
   "formula_katex", "interpretacao", "impacto_planejamento",
   "direcao_desejavel", "limiar_corte", "hiperlink", "hiperlink2",

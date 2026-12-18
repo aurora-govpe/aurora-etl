@@ -130,7 +130,7 @@ if (length(lista_pix) == 0) {
   df_pix_raw <- bind_rows(lista_pix) %>% clean_names()
   
   # Salva camada bruta
-  saveRDS(df_pix_raw, file.path(dir_raw_econ, "pix_municipios_pe_bruto.rds"))
+  arrow::write_parquet(df_pix_raw, file.path(dir_raw_econ, "pix_municipios_pe_bruto.parquet"))
   cat(glue::glue("💾 [Prata] Registros brutos do Pix gravados: {nrow(df_pix_raw)}\n"))
   
   # 5. Cruzamento com População e Empresas Ativas -------------------------------

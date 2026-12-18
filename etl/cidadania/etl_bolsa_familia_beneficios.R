@@ -228,20 +228,17 @@ df_bf_tratado <- df_bf_bruto %>%
 caminhos_raw <- list(
   cadunico = list(
     pqt = file.path(dir_raw_cadunico, "bolsa_familia_beneficios_tipo_consolidado.parquet"),
-    csv = file.path(dir_raw_cadunico, "bolsa_familia_beneficios_tipo_consolidado.csv"),
-    rds = file.path(dir_raw_cadunico, "bolsa_familia_beneficios_tipo_consolidado.rds")
+    csv = file.path(dir_raw_cadunico, "bolsa_familia_beneficios_tipo_consolidado.csv")
   ),
   bolsa_familia = list(
     pqt = file.path(dir_raw_bf, "bolsa_familia_beneficios_tipo_consolidado.parquet"),
-    csv = file.path(dir_raw_bf, "bolsa_familia_beneficios_tipo_consolidado.csv"),
-    rds = file.path(dir_raw_bf, "bolsa_familia_beneficios_tipo_consolidado.rds")
+    csv = file.path(dir_raw_bf, "bolsa_familia_beneficios_tipo_consolidado.csv")
   )
 )
 
 for (alvo in names(caminhos_raw)) {
   arrow::write_parquet(df_bf_tratado, caminhos_raw[[alvo]]$pqt)
   readr::write_csv(df_bf_tratado, caminhos_raw[[alvo]]$csv)
-  saveRDS(df_bf_tratado, caminhos_raw[[alvo]]$rds)
   cat(glue("💾 [Raw/{alvo}] Salvo: {caminhos_raw[[alvo]]$pqt}\n"))
 }
 

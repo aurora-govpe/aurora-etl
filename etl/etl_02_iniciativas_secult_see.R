@@ -236,12 +236,13 @@ df_transporte_final <- df_onibus %>%
     }
   ) %>%
   # 2. Agrupar por Município e RD
-  group_by(
-    cod_ibge = codigo_ibge
+  mutate(
+    cod_ibge = stringr::str_remove(stringr::str_trim(as.character(codigo_ibge)), "\\.0$")
   ) %>%
   filter(
-    !is.na(codigo_ibge)
+    !is.na(cod_ibge) & cod_ibge != ""
   ) %>%
+  group_by(cod_ibge) %>%
   summarise(
     qtd_onibus  = sum(stringr::str_detect(tipo_de_veiculo, stringr::regex("ÔNIBUS", ignore_case = TRUE)), na.rm = TRUE),
     qtd_vans    = sum(stringr::str_detect(tipo_de_veiculo, stringr::regex("VAN", ignore_case = TRUE)), na.rm = TRUE),
@@ -250,6 +251,7 @@ df_transporte_final <- df_onibus %>%
   ) %>%
   # 3. Criar a coluna 'produto' no padrão para o Regex do JS pescar
   mutate(
+    cod_ibge = as.character(cod_ibge),
     produto = case_when(
       qtd_onibus > 0 & qtd_vans > 0 ~ paste0(qtd_onibus, " ônibus e ", qtd_vans, " vans"),
       qtd_onibus > 0                ~ paste0(qtd_onibus, " ônibus"),
@@ -260,8 +262,11 @@ df_transporte_final <- df_onibus %>%
   left_join(
     shp_pe_mun_limites %>%
       st_drop_geometry() %>%
-      select(ibge7, municipio, regiao_de_desenvolvimento) %>%
-      mutate(ibge7 = as.integer(ibge7)),
+      transmute(
+        ibge7 = as.character(stringr::str_remove(stringr::str_trim(as.character(ibge7)), "\\.0$")),
+        municipio,
+        regiao_de_desenvolvimento
+      ),
     by = c('cod_ibge' = 'ibge7')
   ) %>%
   mutate(

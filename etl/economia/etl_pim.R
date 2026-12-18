@@ -101,9 +101,9 @@ if (nrow(df_pim_bruto) == 0) {
   warning("⚠️ Não foi possível obter novos dados da PIM-PF. Mantendo base anterior se existir.")
 } else {
   # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
-  arquivo_prata_rds <- file.path(dir_prata, "pim_pf_bruto.rds")
-  saveRDS(df_pim_bruto, arquivo_prata_rds)
-  cat(glue::glue("💾 [Prata] Arquivo geral salvo em: {arquivo_prata_rds} ({nrow(df_pim_bruto)} linhas)\n"))
+  arquivo_prata_pqt <- file.path(dir_prata, "pim_pf_bruto.parquet")
+  arrow::write_parquet(df_pim_bruto, arquivo_prata_pqt)
+  cat(glue::glue("💾 [Prata] Arquivo geral salvo em: {arquivo_prata_pqt} ({nrow(df_pim_bruto)} linhas)\n"))
 
   # Recorte e gravação na subpasta textil
   col_atv_raw <- names(df_pim_bruto)[str_detect(names(df_pim_bruto), regex("atividades|cnae", ignore_case = TRUE))][1]
@@ -112,9 +112,9 @@ if (nrow(df_pim_bruto) == 0) {
   } else {
     df_pim_bruto
   }
-  arquivo_textil_rds <- file.path(dir_textil, "pim_pf_textil_confeccao_bruto.rds")
-  saveRDS(df_pim_textil_bruto, arquivo_textil_rds)
-  cat(glue::glue("💾 [Prata - Têxtil] Arquivo salvo em: {arquivo_textil_rds} ({nrow(df_pim_textil_bruto)} linhas)\n"))
+  arquivo_textil_pqt <- file.path(dir_textil, "pim_pf_textil_confeccao_bruto.parquet")
+  arrow::write_parquet(df_pim_textil_bruto, arquivo_textil_pqt)
+  cat(glue::glue("💾 [Prata - Têxtil] Arquivo salvo em: {arquivo_textil_pqt} ({nrow(df_pim_textil_bruto)} linhas)\n"))
   
   # 5. Tratamento, limpeza e estruturação (Camada Ouro) -------------------------
   cat("⚙️ Processando séries temporais da indústria para a camada Ouro...\n")

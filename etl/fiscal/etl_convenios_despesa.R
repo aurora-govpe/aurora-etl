@@ -202,9 +202,8 @@ dados_convenios_despesa_consolidado %>%
 dados_convenios_despesa_consolidado %>% glimpse()
 
 # iniciativas ----
-dados_iniciativas <- readRDS(
-  'data/efisco/execucao/shared_iniciativas.rds'
-) %>%
+caminho_iniciativas_geo <- file.path(DIR_OUT_AURORA, "geojson/shared_iniciativas.geojson")
+dados_iniciativas <- sf::st_read(caminho_iniciativas_geo, quiet = TRUE) %>%
   mutate(
     subacao = ifelse(
       subacao == '-', NA, subacao

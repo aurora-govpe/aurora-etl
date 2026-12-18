@@ -40,7 +40,7 @@ if (!exists("DIR_RAW_AURORA")) {
 
 dir.create(file.path(DIR_RAW_AURORA, "ibge"), recursive = TRUE, showWarnings = FALSE)
 caminho_saida      <- file.path(DIR_RAW_AURORA, "ibge/excecoes_gestores_pe.xlsx")
-caminho_cache_cnpj <- file.path(DIR_RAW_AURORA, "ibge/cache_cnpjs_prefeituras_pe.rds")
+caminho_cache_cnpj <- file.path(DIR_RAW_AURORA, "ibge/cache_cnpjs_prefeituras_pe.parquet")
 
 # Funções auxiliares de normalização
 normalizar_nome <- function(x) {
@@ -163,7 +163,7 @@ for (cd_2t in c("24910", "25135")) {
 message(">>> [3/4] Obtendo CNPJs oficiais das 184 prefeituras (Siconfi/STN)...")
 
 if (file.exists(caminho_cache_cnpj)) {
-  df_cnpjs_pe <- readRDS(caminho_cache_cnpj)
+  df_cnpjs_pe <- arrow::read_parquet(caminho_cache_cnpj, mmap = FALSE)
 } else {
   req_entes <- request("https://apidatalake.tesouro.gov.br/ords/siconfi/tt/entes") %>%
     req_perform()
@@ -180,7 +180,7 @@ if (file.exists(caminho_cache_cnpj)) {
     filter(uf == "PE", esfera == "M", !is.na(cnpj), nchar(cnpj) == 14) %>%
     distinct(cod_municipio, .keep_all = TRUE)
   
-  saveRDS(df_cnpjs_pe, caminho_cache_cnpj)
+  arrow::write_parquet(df_cnpjs_pe, caminho_cache_cnpj, compression = "snappy")
 }
 
 # 5. Consulta do Responsável Legal na Receita Federal via BrasilAPI ----
@@ -296,6 +296,9 @@ df_final_excel <- df_consolidado %>%
   )
 
 # 8. Gravação e Resumo no Console ----
+dir_parquet_gest <- file.path(if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora", "parquet")
+dir.create(dir_parquet_gest, recursive = TRUE, showWarnings = FALSE)
+arrow::write_parquet(df_final_excel, file.path(dir_parquet_gest, "gestores_municipais_pe.parquet"), compression = "snappy")
 writexl::write_xlsx(df_final_excel, caminho_saida)
 
 message("=================================================================")

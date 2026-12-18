@@ -48,7 +48,13 @@ padronizar_municipio <- function(x) {
 # ------------------------------------------------------------------------------
 # PREPARAÇÃO DO DICIONÁRIO DE-PARA (IBGE7)
 # ------------------------------------------------------------------------------
-ficha_municipal <- arrow::read_parquet("C:/dados/aurora/parquet/ficha_municipal.parquet")
+caminho_ficha_muni <- if (exists("out_path")) {
+  out_path("parquet/ficha_municipal.parquet")
+} else {
+  file.path(DIR_OUT_AURORA, "parquet/ficha_municipal.parquet")
+}
+if (exists("s3_ensure_path")) s3_ensure_path(caminho_ficha_muni)
+ficha_municipal <- arrow::read_parquet(caminho_ficha_muni, mmap = FALSE)
 
 de_para_ibge <- ficha_municipal %>%
   select(ibge7, municipio) %>%
@@ -230,11 +236,19 @@ if (file.exists(esquemas_path)) {
   cli_alert_danger("Arquivo {.file esquemas_de_dados.R} não localizado!")
 }
 
-# Carregamento do arquivo de fronteiras geográficas (Shapefile/sf object)
-sf_path <- file.path(DIR_RAW_AURORA, "pernambuco_sf.rds")
+# Carregamento do arquivo de fronteiras geográficas (GeoJSON / fallback RDS)
+sf_path <- if (file.exists(file.path(DIR_OUT_AURORA, "df_demografia_pe.geojson"))) {
+  file.path(DIR_OUT_AURORA, "df_demografia_pe.geojson")
+} else {
+  file.path(DIR_RAW_AURORA, "pernambuco_sf.rds")
+}
 
 if (file.exists(sf_path)) {
-  pe_sf <- read_rds(sf_path)
+  pe_sf <- if (grepl("\\.geojson$", sf_path, ignore.case = TRUE)) {
+    sf::st_read(sf_path, quiet = TRUE)
+  } else {
+    read_rds(sf_path)
+  }
   
   # Cria base de limites com nome do município padronizado
   shp_pe_mun_limites <- pe_sf %>%

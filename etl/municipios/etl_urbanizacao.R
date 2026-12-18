@@ -183,11 +183,6 @@ caminho_local_pop_muni <- file.path(DIR_DADOS_AURORA_MUNI, "dados_urbanizacao_mu
 writexl::write_xlsx(dados_limpos, caminho_local_pop_muni)
 cli_alert_success("Arquivo local Excel gravado em: {.path {caminho_local_pop_muni}}")
 
-# --- Exportação RDS ---
-caminho_rds_pop_muni <- file.path(DIR_DADOS_AURORA_MUNI, "dados_urbanizacao_mun_pe.rds")
-readr::write_rds(dados_limpos, caminho_rds_pop_muni)
-cli_alert_success("Arquivo local RDS gravado em: {.path {caminho_rds_pop_muni}}")
-
 # --- Exportação Parquet ---
 dir_parquet <- file.path(DIR_DADOS_AURORA_MUNI, "parquet")
 if (!dir.exists(dir_parquet)) {

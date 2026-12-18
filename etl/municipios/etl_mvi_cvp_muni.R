@@ -305,14 +305,7 @@ writexl::write_xlsx(lista_exportacao, caminho_out_xlsx)
 writexl::write_xlsx(lista_exportacao, caminho_raw_xlsx)
 cli_alert_success("Arquivos Excel gravados com sucesso em {.path {caminho_out_xlsx}}.")
 
-# --- 7.2 Exportação RDS ---
-readr::write_rds(df_mvi_cvp, file.path(DIR_OUT_AURORA, "df_mvi_cvp_municipios.rds"))
-readr::write_rds(df_pe,      file.path(DIR_OUT_AURORA, "df_mvi_cvp_pe.rds"))
-readr::write_rds(df_mvi_cvp, file.path(DIR_RAW_AURORA, "df_mvi_cvp_municipios.rds"))
-readr::write_rds(df_pe,      file.path(DIR_RAW_AURORA, "df_mvi_cvp_pe.rds"))
-cli_alert_success("Arquivos RDS gravados com sucesso.")
-
-# --- 7.3 Exportação Parquet ---
+# --- 7.2 Exportação Parquet ---
 arrow::write_parquet(df_mvi_cvp, file.path(dir_parquet_out, "df_mvi_cvp_municipios.parquet"))
 arrow::write_parquet(df_pe,      file.path(dir_parquet_out, "df_mvi_cvp_pe.parquet"))
 arrow::write_parquet(df_mvi_cvp, file.path(dir_parquet_raw, "df_mvi_cvp_municipios.parquet"))

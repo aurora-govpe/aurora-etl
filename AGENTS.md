@@ -1,93 +1,55 @@
 # AGENTS.md — `aurora-etl`
 
-Guia operacional para agentes de código trabalhando no repositório central de engenharia de dados e pipelines (`aurora-etl`).
+Guia operacional (*always-on*) para agentes trabalhando no repositório central de engenharia de dados e pipelines (`aurora-etl`). Procedimentos detalhados e templates ficam nas skills sob demanda em `.agents/skills/`.
 
 ---
 
-## 1. Stack e Escolha de Linguagem
+## 1. Contexto, Skills e Memória do Projeto
 
-- **Priorizar R para ETLs** (`etl/`): coleta, tratamento, cruzamento territorial, agregações e geração de saídas analíticas (`.parquet`, `.rds`, `.geojson`).
-- **Priorizar Python para RPAs** (`rpa/`): automação de navegador, scraping complexo e rotinas de coleta que exijam Playwright/Selenium/APIs específicas.
-- **Orquestração:** novos pipelines estáveis devem ser considerados para registro em `etl/ETL_AUTO.R` (conforme periodicidade `diario`, `semanal`, `mensal`, etc.).
-
----
-
-## 2. Caminhos Dinâmicos (Nunca Hardcodar Caminhos Absolutos)
-
-- Este repositório **não armazena dados binários**; os dados ficam fora do Git.
-- Todo script R deve carregar `R/paths.R` logo no início e usar exclusivamente as variáveis e helpers padronizados:
-  - `DIR_RAW_AURORA` (ou `raw_path(...)`): camada bruta (*Raw / Bronze*) — padrão `C:/dados/dados brutos/aurora` (Windows) ou `/srv/dados_brutos/aurora` (Linux).
-  - `DIR_OUT_AURORA` (ou `out_path(...)`): camada tratada (*Curated / Gold*) — padrão `C:/dados/aurora` (Windows) ou `/srv/dados/aurora` (Linux).
-  - Plataformas adicionais: `DIR_MULUNGU` / `DIR_RAW_MULUNGU`, `DIR_OUT_ARGOS` / `DIR_RAW_ARGOS`.
-- **Proibido** gravar ou ler diretamente de caminhos fixos sem passar por `R/paths.R` (ou variáveis de ambiente equivalentes em Python: `AURORA_RAW_DIR`, `AURORA_DATA_DIR`).
+- **`AGENTS.md` (raiz):** guardrails e invariantes deste repositório.
+- **Skills do projeto (`.agents/skills/`):**
+  - `auditoria-dados`: auditoria somente leitura de cobertura, lacunas e conformidade S3 (`docs/audit/audit_<tematica>_<YYYYMMDD>_<HHMM>.md`).
+  - `mapeamento-dados-nt`: mapeamento exato de arquivos, colunas e filtros para subsidiar Notas Técnicas (`docs/refs/Matriz_SeminárioPE_Encaminhamentos_Consolidada.xlsx`).
+  - `criar-etl-aurora`: padrão completo para novos ETLs R (`etl/`) e RPAs Python (`rpa/`) — boilerplate Garage S3, `R/paths.R`, UTF-8 sem BOM, `mmap = FALSE`, modelagem Gold e `etl/ETL_AUTO.R`.
+  - `qa-pos-etl`: validação pós-execução (linhas > 0, `NA`/`Inf`, PK, 185 municípios, identidades contábeis) e contrato com os apps Go (`aurora_municipios`).
+  - `extracao-bigquery`: controle de custo em nuvem (*dry run* obrigatório, agregação no SQL e aprovação prévia).
+  - `operacao-garage-gdrive`: setup `.Renviron`, homologação (`GARAGE_SHADOW_PREFIX`), espelhamento `rclone` e modo offline.
+  - `destilar-knowledge`: manutenção do `CHANGELOG.md` e de `.antigravity/knowledge/aurora-etl_contexto_<frente>.md` (80–120 linhas).
+- **Memória técnica persistente:** `.antigravity/knowledge/aurora-etl_contexto_<frente>.md` (consultar antes de alterações estruturais).
+- **Documentação humana e guias:** `README.md`, `ref/inventario_etls_aurora.csv`, `docs/planos/plano_migracao_s3_garage_etl.md` e `docs/guia_setup_garage_dev.md`.
 
 ---
 
-## 3. Integração Obrigatória com Garage (S3)
+## 2. Stack e Ambiente Windows
 
-Todos os ETLs operam em modo **Local-First + Garage S3** (bucket `dados`, acesso via túnel SSH automático na porta `3900`).
-
-### 3.1 Padrão em Scripts R (`R/garage_s3.R`)
-
-1. **Bloco de Setup no topo do script** (antes das bibliotecas ou logo no início):
-```r
-# --- Garage S3 Setup ---
-if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
-for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
-  if (file.exists(.p)) { source(.p); break }
-}
-for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
-  if (file.exists(.g)) { source(.g); break }
-}
-```
-
-2. **Leitura *Local-First* (`s3_ensure_path` / `s3_ensure_local`):**
-   - Sempre que o ETL ler insumos locais de `DIR_RAW_AURORA`, `DIR_OUT_AURORA` ou `gdrive/`, garanta a sincronização prévia:
-   ```r
-   if (exists("s3_ensure_path")) s3_ensure_path(caminho_insumo)
-   ```
-   - Isso usa o cache local se atualizado, baixa do Garage se ausente/mais novo e faz *fallback* offline com `warning()` se o túnel estiver indisponível e o arquivo existir localmente.
-
-3. **Bloco de Sync no final do script** (após gravar todas as saídas):
-```r
-# --- Garage S3 Sync ---
-if (exists("s3_sync_recent")) {
-  s3_sync_recent(
-    c(
-      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
-      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
-      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
-    ),
-    since = .garage_t0
-  )
-}
-```
-
-### 3.2 Padrão em Scripts Python (`Python/garage_s3.py`)
-
-Todo script Python em `etl/` ou `rpa/` deve habilitar o auto-sync no topo:
-```python
-import pathlib as _p, sys as _s
-for _parent in _p.Path(__file__).resolve().parents:
-    if (_parent / "Python" / "garage_s3.py").is_file():
-        _s.path.insert(0, str(_parent / "Python"))
-        from garage_s3 import enable_auto_sync as _enable_auto_sync
-        _enable_auto_sync()
-        break
-```
+- **R para ETLs (`etl/`):** coleta, tratamento, cruzamento territorial e saídas analíticas (`.parquet`, `.rds`, `.geojson`).
+- **Python para RPAs (`rpa/`):** automação de navegador, scraping complexo e APIs específicas.
+- **Orquestração (`etl/ETL_AUTO.R`):** registrar novos pipelines estáveis somente após validação e aprovação humana, mantendo política *fail-fast* (`stop()`).
+- **Windows:** terminal padrão é **Prompt de Comando (`cmd`)**, não PowerShell. Atenção a versões de R exigidas por pacotes (ex.: `tidygraph` em `etl/regic/regic_main.R` usa `R-4.3.2`).
+- **Executáveis externos (`rclone`, etc.):** **nunca** faça varredura recursiva no disco (`C:\`) para localizar executáveis fora do `PATH`. Se não estiver no `PATH` nem na configuração do projeto, **pare e peça o caminho exato ao usuário**.
 
 ---
 
-## 4. Google Drive Desacoplado (`rclone`)
+## 3. Caminhos Dinâmicos e Integração Garage S3 (Invariantes)
 
-- Scripts R não devem depender de chamadas interativas ao Google Drive/Sheets durante a execução automatizada.
-- Planilhas do Drive são espelhadas para `C:\dados\dados brutos\gdrive\<dominio>\` e para `raw/gdrive/<dominio>/` no Garage via `sync_gdrive_all.bat` (ou `sync_gdrive_fiscal.bat`), e consumidas nos ETLs via `s3_ensure_path()` / `s3_ensure_local()`.
+- Este repositório **não armazena dados binários**.
+- **Proibido** hardcodar caminhos absolutos: carregue `R/paths.R` (`DIR_RAW_AURORA` / `raw_path(...)`, `DIR_OUT_AURORA` / `out_path(...)`, `DIR_MULUNGU`, `DIR_OUT_ARGOS`) ou use `AURORA_RAW_DIR` / `AURORA_DATA_DIR` em Python.
+- **Modo Local-First + Garage S3:** todo script R/Python deve integrar `R/garage_s3.R` (`s3_ensure_path()` na leitura + `s3_sync_recent()` na saída) ou `Python/garage_s3.py` (`enable_auto_sync()`). Consulte a skill `criar-etl-aurora` para os blocos exatos.
+- **Google Drive desacoplado:** scripts R não devem depender de chamadas interativas ao Drive/Sheets em execução automatizada; consumir espelhos locais/Garage via `s3_ensure_path()` (ver skill `operacao-garage-gdrive`).
 
 ---
 
-## 5. Boas Práticas de Saídas e Segurança
+## 4. Integridade de Dados, Modelagem Gold e Custo em Nuvem
 
-- **Aditividade:** novos indicadores e tabelas devem ser gravados como novos arquivos em `DIR_OUT_AURORA/parquet/` (sem quebrar o schema dos Parquets consumidos pelos aplicativos).
-- **Arquivos de auditoria:** sempre que for solicitada a criação de um arquivo de auditoria, salvá-lo na pasta `audit/` (`audit/audit_<tematica>_YYYYMMDD_HHMM.md`).
-- **Credenciais e dados:** nunca commitar arquivos de dados (`.parquet`, `.rds`, `.xlsx`, `.geojson`) nem credenciais (`*.json`, `.Renviron`, `credentials.yml`).
-- **Referências:** detalhes da infraestrutura S3 em `docs/planos/plano_migracao_s3_garage_etl.md` e `docs/guia_setup_garage_dev.md`.
+- **Fail-fast e Windows:** sem fallbacks silenciosos (`cli::cli_abort()` / `stop()`); nunca gravar 0 linhas; salvar `.R` em **UTF-8 sem BOM**; ler Parquets com `arrow::read_parquet(..., mmap = FALSE)`.
+- **Chaves territoriais e Gold enxuta:** usar `out_path("parquet/df_demografia_pe.parquet")` para regionalizações (12 RDs, GERES, GRE, etc.) e chaves `ibge6`/`ibge7` como **caractere** cobrindo os **185 municípios** (REGIC via `arranjos_populacionais_pe.parquet`). Manter `df_indicadores.parquet` enxuta `(cod_municipio/ibge6, sigla_indicador, ano)` + metadados em `metadados_indicadores_mun.parquet`/`.json`, sem geometrias em tabelas. CNAE 2d via `dicionario_cnae_divisoes.xlsx`; explicitar nominal vs. real (`fatores_ipca.json`, nunca sobrescrever sem aprovação).
+- **BigQuery / Base dos Dados:** conferir cache local/S3 antes, agregar no SQL e **rodar *dry run* com reporte de bytes/GB antes de executar** (ver skill `extracao-bigquery`).
+
+---
+
+## 5. Guardrails Operacionais e Proibições
+
+- **Validar antes de executar:** para novos ETLs, mudanças de schema ou consultas em nuvem, apresente diagnóstico/plano curto e **aguarde aprovação** antes de rodar.
+- **Aditividade estrita:** novos indicadores/tabelas devem ser gravados como novos arquivos em `DIR_OUT_AURORA/parquet/`. **Nunca** remova indicadores existentes, renomeie colunas em uso nem quebre schemas consumidos pelos apps Go (`df_demografia_pe.parquet`, `df_indicadores.parquet`, `metadados_indicadores_mun.parquet`). Execute a skill `qa-pos-etl` ao concluir.
+- **Auditorias:** salvar relatórios em `docs/audit/audit_<tematica>_YYYYMMDD_HHMM.md` (scripts recorrentes em `R/audit/`).
+- **Proibições absolutas:** **não** execute comandos de `git`, `docker` nem suba servidores locais automaticamente; **não** edite o `.gitignore` versionado (use `.git/info/exclude`); **nunca** commite dados binários (`.parquet`, `.rds`, `.xlsx`, `.geojson`) nem credenciais (`*.json`, `.Renviron`, `credentials.yml`).

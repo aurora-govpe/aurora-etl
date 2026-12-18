@@ -103,9 +103,11 @@ df_convenios_receita %>% distinct(orgao_executor) %>% arrange(orgao_executor)
 df_convenios_receita %>% glimpse()
 
 # Exportação unificada
-out_rds_conv <- file.path(DIR_OUT_AURORA, "df_convenios_receita.rds")
-write_rds(df_convenios_receita, out_rds_conv)
-s3_sync_up(out_rds_conv)
+dir_parquet_conv <- file.path(DIR_OUT_AURORA, "parquet")
+dir.create(dir_parquet_conv, recursive = TRUE, showWarnings = FALSE)
+out_parquet_conv <- file.path(dir_parquet_conv, "df_convenios_receita.parquet")
+arrow::write_parquet(df_convenios_receita, out_parquet_conv, compression = "snappy")
+s3_sync_up(out_parquet_conv)
 
 })
 

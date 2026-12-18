@@ -242,7 +242,7 @@ obras_notion <- get_id_data(notion_obras, notion_key) %>%
 
 #obras_notion %>% count(inauguracao)
 
-write_rds(obras_notion, file.path(DIR_RAW_MULUNGU, "obras_notion.rds"))
+arrow::write_parquet(as.data.frame(obras_notion), file.path(DIR_RAW_MULUNGU, "obras_notion.parquet"))
 
 
 licitacoes_notion <- get_id_data(notion_licitacoes, notion_key)
@@ -346,7 +346,6 @@ licitacoes_notion_clean <- licitacoes_notion %>%
   mutate(valor_licitacao = as.numeric(str_replace(valor_licitacao, ",", "."))) %>% 
   mutate(extensao = as.numeric(extensao))
 
-write_rds(licitacoes_notion_clean, file.path(DIR_MULUNGU, "licitacoes_notion.rds"))
 arrow::write_parquet(as.data.frame(licitacoes_notion_clean), file.path(DIR_MULUNGU, "licitacoes_notion.parquet"))
 if (dir.exists(file.path(DIR_MULUNGU, "parquet"))) {
   arrow::write_parquet(as.data.frame(licitacoes_notion_clean), file.path(DIR_MULUNGU, "parquet/licitacoes_notion.parquet"))
@@ -439,7 +438,6 @@ projetos_notion_clean <- projetos_notion %>%
     ) %>% 
   ungroup()
 
-write_rds(projetos_notion_clean, file.path(DIR_MULUNGU, "projetos_notion.rds"))
 arrow::write_parquet(as.data.frame(projetos_notion_clean), file.path(DIR_MULUNGU, "projetos_notion.parquet"))
 if (dir.exists(file.path(DIR_MULUNGU, "parquet"))) {
   arrow::write_parquet(as.data.frame(projetos_notion_clean), file.path(DIR_MULUNGU, "parquet/projetos_notion.parquet"))

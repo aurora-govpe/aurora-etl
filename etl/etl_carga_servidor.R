@@ -64,6 +64,7 @@ arquivos_parquet <- c(
   # Aurora Iniciativas ---------------------------------------------------------
   "parquet/df_iniciativas.parquet",
   "parquet/dados_emendas.parquet",
+  "parquet/df_convenios_receita.parquet",
   "parquet/df_cozinhas.parquet",
   "parquet/df_transporte.parquet",
   "parquet/dados_pac.parquet",

@@ -23,6 +23,17 @@ s3_ensure_path(path_cehab_xlsx)
 df_cehab_raw <- readxl::read_excel(path = path_cehab_xlsx, sheet = "Principal") %>%
   clean_names()
 
+parse_data_cehab <- function(x) {
+  if (inherits(x, c("Date", "POSIXt"))) return(as.Date(x))
+  x_chr <- stringr::str_trim(as.character(x))
+  res <- suppressWarnings(lubridate::parse_date_time(x_chr, orders = c("ymd", "dmy", "ymd HMS", "dmy HMS")))
+  out <- as.Date(res)
+  num <- suppressWarnings(as.numeric(x_chr))
+  idx_num <- is.na(out) & !is.na(num) & num > 20000 & num < 80000
+  if (any(idx_num)) out[idx_num] <- as.Date(num[idx_num], origin = "1899-12-30")
+  out
+}
+
 df_cehab <- df_cehab_raw %>%
   mutate(
     across(
@@ -45,8 +56,8 @@ df_cehab <- df_cehab_raw %>%
       str_c(fonte, diretoria, sep = " - "),
       str_c(fonte, diretoria, secretaria_unidade_orig, sep = " - ")
     ),
-    data_de_inicio   = format(as.Date(data_de_inicio), "%d/%m/%Y"),
-    data_de_termino  = format(as.Date(data_de_termino), "%d/%m/%Y"),
+    data_de_inicio   = format(parse_data_cehab(data_de_inicio), "%d/%m/%Y"),
+    data_de_termino  = format(parse_data_cehab(data_de_termino), "%d/%m/%Y"),
     percent_execucao = str_replace(str_squish(as.character(as.numeric(percent_execucao_fisica) / 100)), ",", "."),
     valor_total      = as.character(valor_total)
   ) %>%
@@ -169,8 +180,6 @@ jsonlite::write_json(
   auto_unbox = TRUE,
   na = "null"
 )
-
-df_ilumina_final %>% View()
 
 cli_alert_success("Bases da SEDU processadas ({nrow(seduh_df_multi)} registros).")
 

@@ -74,9 +74,11 @@ dados_pam_uf_final <- dados_pam_uf %>%
   ) %>%
   arrange(cod_uf, ano)
 
-dados_pam_uf_final %>% View()
+# 5. Exportação para Parquet e Excel
+dir_parquet_agr <- file.path(if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else dir_destino, "parquet")
+dir.create(dir_parquet_agr, recursive = TRUE, showWarnings = FALSE)
+arrow::write_parquet(dados_pam_uf_final, file.path(dir_parquet_agr, "dados_pam_uf_2020_2025.parquet"), compression = "snappy")
 
-# 5. Exportação para arquivo Excel
 caminho_arquivo <- file.path(dir_destino, "dados_pam_uf_2020_2025.xlsx")
 write_xlsx(dados_pam_uf_final, caminho_arquivo)
 

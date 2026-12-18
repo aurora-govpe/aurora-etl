@@ -115,14 +115,19 @@ dados_consumo_adesao <- dbGetQuery(con, "SELECT * FROM servico_hive.ingestedata.
 
 dbDisconnect(con)
 
-readr::write_csv(
-  dados_todas_atas, 
-  file.path(DIR_OUT_AURORA, "peintegrado_todas_atas_registro_preco_v2.csv")
+dir_parquet_lic <- file.path(DIR_OUT_AURORA, "parquet")
+dir.create(dir_parquet_lic, recursive = TRUE, showWarnings = FALSE)
+
+arrow::write_parquet(
+  dados_todas_atas,
+  file.path(dir_parquet_lic, "peintegrado_todas_atas_registro_preco_v2.parquet"),
+  compression = "snappy"
 )
 
-readr::write_csv(
-  dados_consumo_adesao, 
-  file.path(DIR_OUT_AURORA, "peintegrado_consumo_adesao_arp.csv")
+arrow::write_parquet(
+  dados_consumo_adesao,
+  file.path(dir_parquet_lic, "peintegrado_consumo_adesao_arp.parquet"),
+  compression = "snappy"
 )
 
 # --- Garage S3 Sync ---

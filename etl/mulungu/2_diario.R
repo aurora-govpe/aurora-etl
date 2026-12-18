@@ -126,7 +126,6 @@ processar_e_enviar_base <- function(
     pool_conexao,
     tabela_destino,
     caminho_parquet,
-    caminho_qs,
     colunas_distribuicao = NULL
 ) {
   message(sprintf("Iniciando processamento para a base '%s'.", nome_base))
@@ -140,8 +139,8 @@ processar_e_enviar_base <- function(
   } else {
     # Caso contrário, salva o resultado como Parquet
     message(glue::glue("Salvando o resultado no arquivo Parquet: {caminho_parquet}"))
+    dir.create(dirname(caminho_parquet), recursive = TRUE, showWarnings = FALSE)
     arrow::write_parquet(dados_processados, caminho_parquet)
-    qs::qsave(dados_processados, caminho_qs)
   }
   
   # Verificação da validade das colunas de distribuição
@@ -432,23 +431,20 @@ pool <- pool::dbPool(
 )
 
 etl_config <- tibble::tribble(
-  ~nome_base, ~funcao_processamento, ~caminho_parquet, ~caminho_qs, ~tabela_destino, ~colunas_distribuicao,
+  ~nome_base, ~funcao_processamento, ~caminho_parquet, ~tabela_destino, ~colunas_distribuicao,
   "Contratos no Plug",
   "processamento_plug_contratos",
-  file.path(DIR_RAW_MULUNGU, "plug_contratos.pqt"),
-  file.path(DIR_MULUNGU, "df_contratos_plug.qs"),
+  file.path(DIR_MULUNGU, "parquet/df_contratos_plug.parquet"),
   "plug_contratos",
   NULL,
   "Medições no Plug",
   "processamento_plug_medicoes",
-  file.path(DIR_RAW_MULUNGU, "plug_medicoes.pqt"),
-  file.path(DIR_MULUNGU, "df_medicoes_plug.qs"),
+  file.path(DIR_MULUNGU, "parquet/df_medicoes_plug.parquet"),
   "plug_medicoes",
   NULL,
   "Relatórios do Diario de Obras",
   "processamento_diario_relatorios",
-  file.path(DIR_RAW_MULUNGU, "diariodeobras_relatorios.pqt"),
-  file.path(DIR_MULUNGU, "df_relatorios_diario.qs"),
+  file.path(DIR_MULUNGU, "parquet/df_relatorios_diario.parquet"),
   "diariodeobras_relatorios",
   c("contrato", "contrato_obra", "contrato_supervisao")
 )
@@ -459,7 +455,6 @@ for (i in 1:nrow(etl_config)) {
     nome_base = etl_config$nome_base[i],
     funcao_processamento = base::get(etl_config$funcao_processamento[i]),
     caminho_parquet = etl_config$caminho_parquet[i],
-    caminho_qs = etl_config$caminho_qs[i],
     pool = pool,
     tabela_destino = etl_config$tabela_destino[i],
     colunas_distribuicao = etl_config$colunas_distribuicao[i] %>% pluck(1)

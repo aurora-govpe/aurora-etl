@@ -134,10 +134,10 @@ if (!is.null(res_lspa) && resp_status(res_lspa) == 200) {
   
   message("[OK] LSPA processado com sucesso: ", nrow(df_lspa), " registros mensais.")
   
-  # 1. Nível Prata: Salva em RDS e Excel em dados brutos
-  saveRDS(df_lspa, file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.rds"))
+  # 1. Nível Prata: Salva em Parquet e Excel em dados brutos
+  write_parquet(df_lspa, file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.parquet"))
   write_xlsx(df_lspa, file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.xlsx"))
-  message("  -> Salvo Prata: ", file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.rds / .xlsx"))
+  message("  -> Salvo Prata: ", file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.parquet / .xlsx"))
   
   # 2. Nível Ouro: Salva em Parquet no diretório central de parquets
   write_parquet(df_lspa, file.path(dir_dest_parquet, "lspa_pernambuco_serie_mensal.parquet"))
@@ -198,10 +198,10 @@ if (!is.null(res_pam) && resp_status(res_pam) == 200) {
   
   message("[OK] PAM Municipal processado: ", nrow(df_pam), " linhas (185 municípios).")
   
-  # 1. Nível Prata: Salva em RDS e Excel em dados brutos
-  saveRDS(df_pam, file.path(dir_dest_prata, "pam_municipios_pe_historico.rds"))
+  # 1. Nível Prata: Salva em Parquet e Excel em dados brutos
+  write_parquet(df_pam, file.path(dir_dest_prata, "pam_municipios_pe_historico.parquet"))
   write_xlsx(df_pam, file.path(dir_dest_prata, "pam_municipios_pe_historico.xlsx"))
-  message("  -> Salvo Prata: ", file.path(dir_dest_prata, "pam_municipios_pe_historico.rds / .xlsx"))
+  message("  -> Salvo Prata: ", file.path(dir_dest_prata, "pam_municipios_pe_historico.parquet / .xlsx"))
   
   # 2. Nível Ouro: Salva em Parquet no diretório central de parquets
   write_parquet(df_pam, file.path(dir_dest_parquet, "pam_municipios_pe_historico.parquet"))

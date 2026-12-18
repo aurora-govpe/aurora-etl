@@ -178,18 +178,12 @@ execucao_2026 <- df %>%
 # Busca priorizando os novos subdiretórios segregados por formato
 caminho_op_cred <- if (file.exists(file.path(dir_parquet_out, "dados_op_cred.parquet"))) {
   file.path(dir_parquet_out, "dados_op_cred.parquet")
-} else if (file.exists(file.path(dir_rds_out, "dados_op_cred.rds"))) {
-  file.path(dir_rds_out, "dados_op_cred.rds")
 } else if (file.exists(file.path(DIR_RAW_AURORA, "efisco/parquet/dados_op_cred.parquet"))) {
   file.path(DIR_RAW_AURORA, "efisco/parquet/dados_op_cred.parquet")
-} else if (file.exists(file.path(DIR_RAW_AURORA, "efisco/rds/dados_op_cred.rds"))) {
-  file.path(DIR_RAW_AURORA, "efisco/rds/dados_op_cred.rds")
 } else if (file.exists(file.path(DIR_OUT_AURORA, "dados_op_cred.parquet"))) {
   file.path(DIR_OUT_AURORA, "dados_op_cred.parquet")
-} else if (file.exists(file.path(DIR_OUT_AURORA, "dados_op_cred.rds"))) {
-  file.path(DIR_OUT_AURORA, "dados_op_cred.rds")
 } else {
-  file.path(DIR_RAW_AURORA, "dados_op_cred.rds")
+  file.path(dir_parquet_out, "dados_op_cred.parquet")
 }
 
 with_garage_tunnel({
@@ -200,11 +194,7 @@ if (!file.exists(caminho_op_cred)) {
   cli_abort("Arquivo de operações de crédito não localizado: {.path {caminho_op_cred}}")
 }
 
-dados_op_cred <- if (str_ends(caminho_op_cred, "\\.parquet")) {
-  arrow::read_parquet(caminho_op_cred)
-} else {
-  readr::read_rds(caminho_op_cred)
-}
+dados_op_cred <- arrow::read_parquet(caminho_op_cred, mmap = FALSE)
 
 codigos_op_credito <- dados_op_cred %>%
   drop_na(cod_operacao) %>% 
@@ -249,10 +239,6 @@ arrow::write_parquet(
   file.path(dir_raw_execucao_parquet, "execucao_bdpe_2026_IGPE.parquet"), 
   compression = "snappy"
 )
-readr::write_rds(
-  execucao_bdpe_raw, 
-  file.path(dir_raw_execucao_rds, "execucao_bdpe_2026_IGPE.rds")
-)
 
 # 8.2 Exportação Parquet principal (DIR_OUT_AURORA/parquet e DIR_OUT_AURORA/orcamento/parquet)
 arrow::write_parquet(
@@ -277,38 +263,14 @@ arrow::write_parquet(
   compression = "snappy"
 )
 
-# 8.3 Exportação RDS principal (DIR_OUT_AURORA/rds e DIR_OUT_AURORA/orcamento/rds)
-readr::write_rds(
-  execucao_bdpe_vf, 
-  file.path(dir_rds_out, "execucao_bdpe_2026_IGPE.rds")
-)
-readr::write_rds(
-  orcamento_bdpe_vf, 
-  file.path(dir_rds_out, "orcamento_bdpe_2026_IGPE.rds")
-)
-
-readr::write_rds(
-  execucao_bdpe_vf, 
-  file.path(dir_orcamento_rds, "execucao_bdpe_2026_IGPE.rds")
-)
-readr::write_rds(
-  orcamento_bdpe_vf, 
-  file.path(dir_orcamento_rds, "orcamento_bdpe_2026_IGPE.rds")
-)
-
 with_garage_tunnel({
   purrr::walk(
     list(
       file.path(dir_raw_execucao_parquet, "execucao_bdpe_2026_IGPE.parquet"),
-      file.path(dir_raw_execucao_rds, "execucao_bdpe_2026_IGPE.rds"),
       file.path(dir_parquet_out, "execucao_bdpe_2026_IGPE.parquet"),
       file.path(dir_parquet_out, "orcamento_bdpe_2026_IGPE.parquet"),
       file.path(dir_orcamento_parquet, "execucao_bdpe_2026_IGPE.parquet"),
-      file.path(dir_orcamento_parquet, "orcamento_bdpe_2026_IGPE.parquet"),
-      file.path(dir_rds_out, "execucao_bdpe_2026_IGPE.rds"),
-      file.path(dir_rds_out, "orcamento_bdpe_2026_IGPE.rds"),
-      file.path(dir_orcamento_rds, "execucao_bdpe_2026_IGPE.rds"),
-      file.path(dir_orcamento_rds, "orcamento_bdpe_2026_IGPE.rds")
+      file.path(dir_orcamento_parquet, "orcamento_bdpe_2026_IGPE.parquet")
     ),
     ~ s3_sync_up(.x)
   )

@@ -24,6 +24,7 @@ library(googledrive)
 library(RMariaDB)
 library(sf)
 library(stringi)
+library(stringr)
 library(janitor)
 library(writexl)
 library(config)
@@ -99,19 +100,25 @@ if (file.exists(AUTH_PATH)) {
 # ------------------------------------------------------------------------------
 # 4. CARGA DA MALHA TERRITORIAL
 # ------------------------------------------------------------------------------
-caminho_sf <- if (file.exists(file.path(DIR_RAW_AURORA, "pernambuco_sf.rds"))) {
+caminho_sf <- if (file.exists(file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet"))) {
+  file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet")
+} else if (file.exists(file.path(DIR_RAW_AURORA, "ibge/parquet/df_demografia_pe.parquet"))) {
+  file.path(DIR_RAW_AURORA, "ibge/parquet/df_demografia_pe.parquet")
+} else if (file.exists(file.path(DIR_RAW_AURORA, "pernambuco_sf.rds"))) {
   file.path(DIR_RAW_AURORA, "pernambuco_sf.rds")
-} else if (file.exists(file.path(DIR_OUT_AURORA, "df_demografia_pe.rds"))) {
-  file.path(DIR_OUT_AURORA, "df_demografia_pe.rds")
 } else {
-  file.path(DIR_RAW_AURORA, "ibge/df_demografia_pe.rds")
+  file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet")
 }
 
 if (!file.exists(caminho_sf)) {
   cli_abort("Arquivo com malha de Pernambuco não localizado: {.path {caminho_sf}}")
 }
 
-pernambuco_sf <- readr::read_rds(caminho_sf)
+pernambuco_sf <- if (grepl("\\.parquet$", caminho_sf, ignore.case = TRUE)) {
+  arrow::read_parquet(caminho_sf, mmap = FALSE)
+} else {
+  readr::read_rds(caminho_sf)
+}
 if (inherits(pernambuco_sf, "sf")) {
   pernambuco_sf <- sf::st_drop_geometry(pernambuco_sf)
 }
@@ -161,21 +168,22 @@ dados_pcp_2026 <- tryCatch({
       )
     )
   
-  # Grava backup dos dados brutos/tratados
-  readr::write_rds(df_proc, RAW_CACHE)
-  arrow::write_parquet(df_proc, file.path(LOCAL_PATH, "dados_pcp_2026_raw.parquet"), compression = "snappy")
-  cli_alert_success("Backup local bruto gravado em: {.path {RAW_CACHE}}")
+  # Grava backup dos dados brutos/tratados em Parquet
+  raw_pqt_cache <- file.path(LOCAL_PATH, "dados_pcp_2026_raw.parquet")
+  arrow::write_parquet(df_proc, raw_pqt_cache, compression = "snappy")
+  cli_alert_success("Backup local bruto gravado em: {.path {raw_pqt_cache}}")
   
   df_proc
   
 }, error = function(e) {
   cli_alert_warning("Falha na consulta MariaDB ({e$message}).")
   
-  if (file.exists(RAW_CACHE)) {
-    cli_alert_info("Carregando último backup salvo em disco: {.path {RAW_CACHE}}")
-    readr::read_rds(RAW_CACHE)
+  raw_pqt_cache <- file.path(LOCAL_PATH, "dados_pcp_2026_raw.parquet")
+  if (file.exists(raw_pqt_cache)) {
+    cli_alert_info("Carregando último backup salvo em disco: {.path {raw_pqt_cache}}")
+    arrow::read_parquet(raw_pqt_cache, mmap = FALSE)
   } else {
-    cli_abort("Conexão falhou e nenhum backup local foi encontrado em {.path {RAW_CACHE}}")
+    cli_abort("Conexão falhou e nenhum backup local foi encontrado em {.path {raw_pqt_cache}}")
   }
 })
 
@@ -242,14 +250,10 @@ df_pcp_final <- dados_pcp_2026_sintetico %>%
 cli_alert_success("Base sintética do Chapéu de Palha consolidada ({nrow(df_pcp_final)} registros).")
 
 # ------------------------------------------------------------------------------
-# 7. EXPORTAÇÕES LOCAIS (XLSX, RDS, PARQUET)
+# 7. EXPORTAÇÕES LOCAIS (XLSX, PARQUET)
 # ------------------------------------------------------------------------------
 planilha_pcp_path <- file.path(LOCAL_PATH, "SEPLAG_Beneficiários do Chapeú de Palha 2026.xlsx")
 writexl::write_xlsx(df_pcp_final, planilha_pcp_path)
-
-# Gravações RDS
-readr::write_rds(df_pcp_final, file.path(LOCAL_PATH, "df_pcp.rds"))
-readr::write_rds(df_pcp_final, file.path(DIR_OUT_AURORA, "df_pcp.rds"))
 
 # Gravações Parquet
 arrow::write_parquet(df_pcp_final, file.path(DIR_OUT_AURORA, "df_pcp.parquet"), compression = "snappy")
@@ -273,7 +277,13 @@ padronizar_municipio <- function(x) {
 # ------------------------------------------------------------------------------
 # PREPARAÇÃO DO DICIONÁRIO DE-PARA (IBGE7)
 # ------------------------------------------------------------------------------
-ficha_municipal <- arrow::read_parquet("C:/dados/aurora/parquet/ficha_municipal.parquet")
+caminho_ficha_muni <- if (exists("out_path")) {
+  out_path("parquet/ficha_municipal.parquet")
+} else {
+  file.path(DIR_OUT_AURORA, "parquet/ficha_municipal.parquet")
+}
+if (exists("s3_ensure_path")) s3_ensure_path(caminho_ficha_muni)
+ficha_municipal <- arrow::read_parquet(caminho_ficha_muni, mmap = FALSE)
 
 de_para_ibge <- ficha_municipal %>%
   select(ibge7, municipio) %>%
@@ -288,8 +298,6 @@ df_pcp_final2 <- df_pcp_final %>%
   select(ibge7, everything(), -municipio_norm)
 
 df_pcp_final2 %>% filter(is.na(ibge7) & !is.na(municipio)) %>% distinct(municipio)
-
-df_pcp_final2 %>% View()
 
 # Exportação JSON
 jsonlite::write_json(

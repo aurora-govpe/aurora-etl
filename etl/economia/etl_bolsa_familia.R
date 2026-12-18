@@ -156,12 +156,12 @@ if (api_online) {
 }
 
 # 5. Gravação da Camada Bruta e Tratamento Ouro --------------------------------
-arquivo_prata <- file.path(dir_raw_econ, "bolsa_familia_pe_bruto.rds")
+arquivo_prata <- file.path(dir_raw_econ, "bolsa_familia_pe_bruto.parquet")
 out_pqt_bf    <- file.path(dir_out_pqt, "df_bolsa_familia_municipios_pe.parquet")
 
 if (!is.null(df_bf_bruto) && nrow(df_bf_bruto) > 0) {
-  # Salva camada bruta em RDS
-  saveRDS(df_bf_bruto, arquivo_prata)
+  # Salva camada bruta em Parquet
+  arrow::write_parquet(df_bf_bruto, arquivo_prata)
   cat(glue("💾 [Prata] Camada bruta salva: {arquivo_prata} ({nrow(df_bf_bruto)} registros)\n"))
   
   # Tratamento e Padronização

@@ -80,9 +80,9 @@ lista_prod <- lapply(urls_produtos, function(u) {
 df_prod_bruto <- bind_rows(lista_prod)
 
 # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
-saveRDS(df_reb_bruto, file.path(dir_prata, "ppm_rebanhos_bruto.rds"))
-saveRDS(df_prod_bruto, file.path(dir_prata, "ppm_origem_animal_bruto.rds"))
-cat(glue::glue("💾 [Prata] Arquivos brutos salvos em: {dir_prata}\n"))
+arrow::write_parquet(df_reb_bruto,  file.path(dir_prata, "ppm_rebanhos_bruto.parquet"))
+arrow::write_parquet(df_prod_bruto, file.path(dir_prata, "ppm_origem_animal_bruto.parquet"))
+cat(glue::glue("💾 [Prata] Arquivos brutos salvos em Parquet: {dir_prata}\n"))
 
 # 5. Tratamento e Estruturação (Camada Ouro) ------------------------------------
 cat("⚙️ Processando e harmonizando dados de pecuária...\n")

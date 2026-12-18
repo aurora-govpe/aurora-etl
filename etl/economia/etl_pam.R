@@ -72,9 +72,9 @@ lista_pam <- lapply(urls_sidra_pam, function(u) {
 df_pam_bruto <- bind_rows(lista_pam)
 
 # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
-arquivo_prata_rds <- file.path(dir_prata, "pam_pe_bruto.rds")
-saveRDS(df_pam_bruto, arquivo_prata_rds)
-cat(glue::glue("💾 [Prata] Arquivo salvo em: {arquivo_prata_rds}\n"))
+arquivo_prata_pqt <- file.path(dir_prata, "pam_pe_bruto.parquet")
+arrow::write_parquet(df_pam_bruto, arquivo_prata_pqt)
+cat(glue::glue("💾 [Prata] Arquivo salvo em: {arquivo_prata_pqt}\n"))
 
 # 5. Tratamento, limpeza e enriquecimento (Camada Ouro) -------------------------
 cat("⚙️ Processando e estruturando dados para a camada Ouro...\n")

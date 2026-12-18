@@ -94,31 +94,24 @@ dados_op_cred <- tryCatch({
 cli_alert_success("Dados de operações de crédito carregados com sucesso ({nrow(dados_op_cred)} registros).")
 
 # ------------------------------------------------------------------------------
-# 4. EXPORTAÇÃO LOCAL POR FORMATO (RDS & PARQUET) + SYNC GARAGE
+# 4. EXPORTAÇÃO LOCAL (PARQUET) + SYNC GARAGE
 # ------------------------------------------------------------------------------
-# Caminhos de saída principal (DIR_OUT_AURORA/{formato})
+# Caminho de saída principal (DIR_OUT_AURORA/parquet)
 path_out_parquet <- file.path(dir_parquet_out, "dados_op_cred.parquet")
-path_out_rds     <- file.path(dir_rds_out, "dados_op_cred.rds")
 
-# Caminhos de backup (DIR_RAW_AURORA/efisco/{formato})
+# Caminho de backup (DIR_RAW_AURORA/efisco/parquet)
 path_backup_parquet <- file.path(dir_efisco_parquet_raw, "dados_op_cred.parquet")
-path_backup_rds     <- file.path(dir_efisco_rds_raw, "dados_op_cred.rds")
 
 # Escrita dos arquivos Parquet
 arrow::write_parquet(dados_op_cred, path_out_parquet, compression = "snappy")
 arrow::write_parquet(dados_op_cred, path_backup_parquet, compression = "snappy")
 
-# Escrita dos arquivos RDS
-readr::write_rds(dados_op_cred, path_out_rds)
-readr::write_rds(dados_op_cred, path_backup_rds)
-
 purrr::walk(
-  list(path_out_parquet, path_backup_parquet, path_out_rds, path_backup_rds),
+  list(path_out_parquet, path_backup_parquet),
   ~ s3_sync_up(.x)
 )
 
 cli_alert_success("Exportação concluída e sincronizada com o Garage:")
 cli_alert_info("Parquet: {.path {path_out_parquet}} e {.path {path_backup_parquet}}")
-cli_alert_info("RDS:     {.path {path_out_rds}} e {.path {path_backup_rds}}")
 
 })

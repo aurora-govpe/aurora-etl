@@ -69,9 +69,9 @@ lista_aqui <- lapply(urls_aqui, function(u) {
 df_aqui_bruto <- bind_rows(lista_aqui)
 
 # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
-arquivo_prata_rds <- file.path(dir_prata, "aquicultura_pe_bruto.rds")
-saveRDS(df_aqui_bruto, arquivo_prata_rds)
-cat(glue::glue("💾 [Prata] Arquivo salvo em: {arquivo_prata_rds}\n"))
+arquivo_prata_pqt <- file.path(dir_prata, "aquicultura_pe_bruto.parquet")
+arrow::write_parquet(df_aqui_bruto, arquivo_prata_pqt)
+cat(glue::glue("💾 [Prata] Arquivo salvo em: {arquivo_prata_pqt}\n"))
 
 # 5. Tratamento, limpeza e estruturação (Camada Ouro) -------------------------
 cat("⚙️ Processando dados de piscicultura e carcinicultura para a camada Ouro...\n")

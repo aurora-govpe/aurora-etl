@@ -107,23 +107,6 @@ dados_pac %>% glimpse()
 # ID da pasta de destino no Google Drive
 gdrive_folder_id <- googledrive::as_id("1IU7unR4LOscOCXB92xGufCxX4z2kKEjf")
 
-# --- Exportação RDS ---
-path_out_rds <- file.path(DIR_OUT_AURORA, "dados_pac.rds")
-write_rds(dados_pac, path_out_rds)
-cli_alert_success("Arquivo local RDS gravado em: {.path {path_out_rds}}")
-
-if (file.exists(path_out_rds)) {
-  drive_upload(
-    media     = path_out_rds,
-    path      = gdrive_folder_id,
-    name      = "dados_pac.rds",
-    overwrite = TRUE
-  )
-  cli_alert_success("Arquivo {.file dados_pac.rds} enviado ao Google Drive com sucesso!")
-} else {
-  cli_alert_danger("Arquivo RDS para upload não localizado em: {.path {path_out_rds}}")
-}
-
 # --- Exportação Parquet ---
 dir_parquet <- file.path(DIR_OUT_AURORA, "parquet")
 if (!dir.exists(dir_parquet)) {

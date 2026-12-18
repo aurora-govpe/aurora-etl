@@ -104,7 +104,6 @@ rede_sf <- rede_sf %>%
 # 5. Exportar Arquivos de Malha Espacial ---------------------------------------
 path_geojson <- file.path(dir_out, "geojson/rede_regic_municipios.geojson")
 path_parquet <- file.path(dir_out, "parquet/rede_regic_municipios.parquet")
-path_rds     <- file.path(dir_out, "rede_regic_municipios.rds")
 
 message("Gravando GeoJSON em: ", path_geojson)
 st_write(rede_sf, path_geojson, delete_dsn = TRUE, quiet = TRUE)
@@ -112,9 +111,6 @@ st_write(rede_sf, path_geojson, delete_dsn = TRUE, quiet = TRUE)
 message("Gravando Parquet tabular (com lon/lat) em: ", path_parquet)
 df_rede_tab <- st_drop_geometry(rede_sf)
 write_parquet(df_rede_tab, path_parquet, compression = "snappy")
-
-message("Gravando RDS espacial (objeto sf com geometrias) em: ", path_rds)
-saveRDS(rede_sf, path_rds)
 
 # 6. Atualizar Tabela de Fluxos com Coordenadas de Origem e Destino ------------
 path_fluxos <- file.path(dir_out, "parquet/regic_pe_fluxos.parquet")

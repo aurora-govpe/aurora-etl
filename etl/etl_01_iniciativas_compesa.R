@@ -18,6 +18,7 @@ for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
 # ------------------------------------------------------------------------------
 # Leitura do plano de investimentos mais recente da COMPESA via DIR_RAW_AURORA
 compesa_file_path <- file.path(DIR_RAW_AURORA, "compesa/Plano de Investimentos - 29jul26 SAESPRI.xlsx")
+if (exists("s3_ensure_path")) s3_ensure_path(compesa_file_path)
 
 if (!file.exists(compesa_file_path)) {
   cli_abort("Arquivo do plano de investimentos não localizado: {.path {compesa_file_path}}")
@@ -29,6 +30,7 @@ dados_compesa_raw <- read_excel(compesa_file_path) %>%
 
 # Leitura da tabela auxiliar de de-para / mapeamento de municípios
 muni_aux_path <- file.path(DIR_RAW_AURORA, "compesa/lista_compesa_municipios.xlsx")
+if (exists("s3_ensure_path")) s3_ensure_path(muni_aux_path)
 
 if (!file.exists(muni_aux_path)) {
   cli_abort("Arquivo de mapeamento de municípios da COMPESA não encontrado: {.path {muni_aux_path}}")

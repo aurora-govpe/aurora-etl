@@ -56,8 +56,6 @@ painel_demografico <- read_parquet(
   file.path(DIR_RAW_AURORA, "indicadores/demografia/painel_demografico_pe.parquet")
 )
 
-painel_demografico %>% View()
-
 ano_atual <- as.numeric(format(Sys.Date(), "%Y"))
 
 indicadores_rd_wide <- painel_demografico %>%
@@ -125,7 +123,6 @@ indicadores_demograficos_rd_pe <- indicadores_rd_wide %>%
   ) %>%
   select(cod_rd, nm_rd, ano, grupo, sigla_indicador, nm_indicador, valor)
 
-indicadores_demograficos_rd_pe %>% View()
 # ------------------------------------------------------------------------------
 # 4. EXPORTAÇÃO DO PARQUET DEMOGRÁFICO REGIONAL
 # ------------------------------------------------------------------------------

@@ -71,11 +71,11 @@ extrair_cnefe <- function(cod_muni) {
 cnefe_rural_pe <- map_dfr(municipios_pe$code_muni, extrair_cnefe)
 
 # ---- 6. Exportação Local ----
-st_write(municipios_pe, file.path(pasta_ibge, "municipios_pe_2022.gpkg"), delete_dsn = TRUE, quiet = TRUE)
+st_write(municipios_pe, file.path(pasta_ibge, "municipios_pe_2022.geojson"), driver = "GeoJSON", delete_dsn = TRUE, quiet = TRUE)
 
-st_write(setores_rurais_pe, file.path(pasta_ibge, "setores_rurais_pe_2022.gpkg"), delete_dsn = TRUE, quiet = TRUE)
+st_write(setores_rurais_pe, file.path(pasta_ibge, "setores_rurais_pe_2022.geojson"), driver = "GeoJSON", delete_dsn = TRUE, quiet = TRUE)
 
-st_write(setores_urbanos_pe, file.path(pasta_ibge, "setores_urbanos_pe_2022.gpkg"), delete_dsn = TRUE, quiet = TRUE)
+st_write(setores_urbanos_pe, file.path(pasta_ibge, "setores_urbanos_pe_2022.geojson"), driver = "GeoJSON", delete_dsn = TRUE, quiet = TRUE)
 
 write_parquet(cnefe_rural_pe, file.path(pasta_ibge, "cnefe_domicilios_rurais_pe_2022.parquet"), compression = "zstd")
 

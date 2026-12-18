@@ -65,9 +65,13 @@ df_compesa_projetos <- df_compesa_projetos %>%
 
 # ---- 3. CARREGAMENTO (JSON) ----
 # Salvando em formato JSON (pretty = TRUE facilita a leitura e o debug, mas pode ser FALSE para produção)
-write_json(df_compesa_projetos, "app_aurora_municipios/data/compesa_projetos_clean.json", pretty = TRUE)
-write_json(df_compesa_municipios, "app_aurora_municipios/data/compesa_municipios_rel.json", pretty = TRUE)
-write_json(df_compesa_desembolso, "app_aurora_municipios/data/compesa_desembolso_rel.json", pretty = TRUE)
+if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
+dir_out_json <- file.path(DIR_OUT_AURORA, "json")
+dir.create(dir_out_json, recursive = TRUE, showWarnings = FALSE)
+
+write_json(df_compesa_projetos, file.path(dir_out_json, "compesa_projetos_clean.json"), pretty = TRUE)
+write_json(df_compesa_municipios, file.path(dir_out_json, "compesa_municipios_rel.json"), pretty = TRUE)
+write_json(df_compesa_desembolso, file.path(dir_out_json, "compesa_desembolso_rel.json"), pretty = TRUE)
 
 # --- Garage S3 Sync ---
 if (exists("s3_sync_recent")) {

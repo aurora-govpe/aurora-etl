@@ -165,10 +165,8 @@ df_ncm_imp <- bind_rows(compact(lista_ncm_imp)) %>% mutate(tipo_fluxo = "Importa
 df_comex_ncm_raw <- bind_rows(df_ncm_exp, df_ncm_imp)
 
 # 7. Gravação da Camada Bruta (Raw / Bronze - Geral e Recorte Têxtil) --------
-saveRDS(
-  list(municipal_sh4 = df_comex_muni_raw, estadual_ncm = df_comex_ncm_raw),
-  file.path(dir_raw_econ, "comex_pe_bruto.rds")
-)
+arrow::write_parquet(df_comex_muni_raw, file.path(dir_raw_econ, "comex_pe_muni_sh4_bruto.parquet"))
+arrow::write_parquet(df_comex_ncm_raw,  file.path(dir_raw_econ, "comex_pe_ncm_bruto.parquet"))
 
 # Filtro dos capítulos têxteis e calçados (Capítulos SH 50 a 64)
 capitulos_textil <- sprintf("%02d", 50:64)
@@ -187,11 +185,9 @@ df_ncm_textil_raw <- if (nrow(df_comex_ncm_raw) > 0) {
   } else df_comex_ncm_raw
 } else df_comex_ncm_raw
 
-saveRDS(
-  list(municipal_sh4_textil = df_muni_textil_raw, estadual_ncm_textil = df_ncm_textil_raw),
-  file.path(dir_raw_textil, "comex_pe_textil_bruto.rds")
-)
-cat(glue::glue("💾 [Prata - Têxtil] Salvo recorte têxtil comex: {file.path(dir_raw_textil, 'comex_pe_textil_bruto.rds')}\n"))
+arrow::write_parquet(df_muni_textil_raw, file.path(dir_raw_textil, "comex_pe_muni_sh4_textil_bruto.parquet"))
+arrow::write_parquet(df_ncm_textil_raw,  file.path(dir_raw_textil, "comex_pe_ncm_textil_bruto.parquet"))
+cat(glue::glue("💾 [Prata - Têxtil] Salvo recorte têxtil comex em Parquet: {dir_raw_textil}\n"))
 
 # 8. Tratamento e Gravação da Camada Curada (Ouro / Parquet) -------------------
 if (nrow(df_comex_muni_raw) > 0) {

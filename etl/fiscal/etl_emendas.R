@@ -152,16 +152,16 @@ if (nrow(novos_objetos) > 0) {
 # ------------------------------------------------------------------------------
 # 6. DICIONÁRIO DE CÓDIGOS IBGE
 # ------------------------------------------------------------------------------
-caminho_demo <- if (file.exists(file.path(DIR_OUT_AURORA, "df_demografia_pe.rds"))) {
-  file.path(DIR_OUT_AURORA, "df_demografia_pe.rds")
-} else if (file.exists(file.path(DIR_RAW_AURORA, "ibge/df_demografia_pe.rds"))) {
-  file.path(DIR_RAW_AURORA, "ibge/df_demografia_pe.rds")
+caminho_demo <- if (file.exists(file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet"))) {
+  file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet")
+} else if (file.exists(file.path(DIR_RAW_AURORA, "ibge/parquet/df_demografia_pe.parquet"))) {
+  file.path(DIR_RAW_AURORA, "ibge/parquet/df_demografia_pe.parquet")
 } else {
-  file.path(DIR_RAW_AURORA, "df_demografia_pe.rds")
+  file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet")
 }
 
 if (file.exists(caminho_demo)) {
-  df_demo <- readr::read_rds(caminho_demo)
+  df_demo <- arrow::read_parquet(caminho_demo, mmap = FALSE)
   
   # Remove geometria caso venha como sf
   if (inherits(df_demo, "sf")) {
@@ -225,36 +225,32 @@ dados_emendas_atual <- dados_emendas %>% filter(ano == ano_vigente)
 cli_alert_success("Base de emendas consolidada ({nrow(dados_emendas)} registros totais; {nrow(dados_emendas_atual)} em {ano_vigente}).")
 
 # ------------------------------------------------------------------------------
-# 8. EXPORTAÇÃO LOCAL (RDS & PARQUET)
+# 8. EXPORTAÇÃO LOCAL (PARQUET)
 # ------------------------------------------------------------------------------
 # Base histórica consolidada
-out_emendas_rds      <- file.path(DIR_OUT_AURORA, "dados_emendas.rds")
 out_emendas_pq_dir   <- file.path(dir_parquet_out, "dados_emendas.parquet")
 out_emendas_pq_root  <- file.path(DIR_OUT_AURORA, "dados_emendas.parquet")
-readr::write_rds(dados_emendas, out_emendas_rds)
 arrow::write_parquet(dados_emendas, out_emendas_pq_dir, compression = "snappy")
 arrow::write_parquet(dados_emendas, out_emendas_pq_root, compression = "snappy")
 
 # Base do ano vigente
-out_emendas_atual_rds     <- file.path(DIR_OUT_AURORA, "dados_emendas_atual.rds")
 out_emendas_atual_pq_dir  <- file.path(dir_parquet_out, "dados_emendas_atual.parquet")
 out_emendas_atual_pq_root <- file.path(DIR_OUT_AURORA, "dados_emendas_atual.parquet")
-readr::write_rds(dados_emendas_atual, out_emendas_atual_rds)
 arrow::write_parquet(dados_emendas_atual, out_emendas_atual_pq_dir, compression = "snappy")
 arrow::write_parquet(dados_emendas_atual, out_emendas_atual_pq_root, compression = "snappy")
 
 purrr::walk(
   list(
     caminho_traducao,
-    out_emendas_rds, out_emendas_pq_dir, out_emendas_pq_root,
-    out_emendas_atual_rds, out_emendas_atual_pq_dir, out_emendas_atual_pq_root
+    out_emendas_pq_dir, out_emendas_pq_root,
+    out_emendas_atual_pq_dir, out_emendas_atual_pq_root
   ),
   ~ if (file.exists(.x)) s3_sync_up(.x)
 )
 
 })
 
-cli_alert_success("Arquivos locais (RDS e Parquet) gravados em {.path {DIR_OUT_AURORA}}.")
+cli_alert_success("Arquivos locais (Parquet) gravados em {.path {DIR_OUT_AURORA}}.")
 
 # ------------------------------------------------------------------------------
 # 9. CONTROLE DE QUALIDADE E AUDITORIA

@@ -110,7 +110,7 @@ if (is.null(df_estban_raw) || nrow(df_estban_raw) == 0) {
   cat(glue("📊 Registros brutos ESTBAN obtidos: {nrow(df_estban_raw)}\n"))
   
   # Salva camada bruta
-  saveRDS(df_estban_raw, file.path(dir_raw_econ, "estban_pe_bruto.rds"))
+  arrow::write_parquet(df_estban_raw, file.path(dir_raw_econ, "estban_pe_bruto.parquet"))
   
   # 5. Normalização e Mapeamento de Rubricas COSIF / Verbetes ------------------
   df_norm <- df_estban_raw %>% clean_names()

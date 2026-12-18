@@ -825,11 +825,8 @@ df_indicadores_rd_final <- df_indicadores_rd_empilhados %>%
 cli_alert_success("Rankings entre as 12 RDs calculados com sucesso.")
 
 # ------------------------------------------------------------------------------
-# 8. EXPORTAÇÃO LOCAL (RDS & PARQUET)
+# 8. EXPORTAÇÃO LOCAL (PARQUET)
 # ------------------------------------------------------------------------------
-readr::write_rds(df_indicadores_rd_empilhados, file.path(DIR_OUT_AURORA, "df_indicadores_rd_empilhados.rds"))
-readr::write_rds(df_indicadores_rd_final, file.path(DIR_OUT_AURORA, "df_indicadores_rd_final.rds"))
-
 caminho_parquet_rd <- file.path(dir_parquet_out, "df_indicadores_rd.parquet")
 arrow::write_parquet(
   df_indicadores_rd_final,
@@ -845,8 +842,6 @@ arrow::write_parquet(
 
 cli_alert_success("Arquivo Parquet oficial das RDs salvo em {.path {caminho_parquet_rd}}.")
 cli_alert_success("Processamento de etl_indicadores_rd_pe.R concluído com sucesso!")
-
-df_indicadores_rd_final %>% View()
 
 # ------------------------------------------------------------------------------
 # 9. EXPORTAÇÃO EXCEL / GOOGLE SHEETS

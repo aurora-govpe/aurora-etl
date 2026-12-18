@@ -29,6 +29,8 @@ PROJECT_ROOT = SCRIPT_DIR.parent.parent
 
 load_dotenv(".Renviron")
 load_dotenv(PROJECT_ROOT / ".Renviron")
+load_dotenv(Path.home() / ".Renviron")
+load_dotenv(Path.home() / "Documents" / ".Renviron")
 
 # 1. Diretório Bruto / Conferência Humana (.xlsx)
 DIR_RAW = Path(r"C:\dados\dados brutos\aurora\compesa")
@@ -40,8 +42,8 @@ XLSX_NR = DIR_RAW / "necessidade_recursos_compesa.xlsx"
 XLSX_SRHS = DIR_RAW / "iniciativas_srhs_compesa.xlsx"
 XLSX_MAPA_TABULAR = DIR_RAW / "municipios_cenarios_mapa.xlsx"
 
-# 2. Diretório Analítico Oficial (data/json, data/parquet e data/geojson)
-DIR_ETL = PROJECT_ROOT / "data"
+# 2. Diretório Analítico Oficial (Camada Gold: json, parquet e geojson)
+DIR_ETL = Path(os.getenv("AURORA_DATA_DIR", r"C:\dados\aurora"))
 DIR_ETL.mkdir(parents=True, exist_ok=True)
 
 DIR_PARQUET = DIR_ETL / "parquet"

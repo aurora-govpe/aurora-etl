@@ -68,7 +68,7 @@ bdpe_store_token(
 )
 
 # Define o caminho onde o cache será salvo
-arquivo_cache <- file.path(DIR_SAIDA, "dados_licitacoes_cache.rds")
+arquivo_cache <- file.path(DIR_SAIDA, "dados_licitacoes_cache.parquet")
 
 # Lista de status
 lista_status_candidates <- c(
@@ -213,14 +213,14 @@ dados_licitacoes <- tryCatch({
       )
     
     # Salva/Sobrescreve o arquivo de cache com os dados novos e processados
-    saveRDS(dados, arquivo_cache)
+    arrow::write_parquet(dados, arquivo_cache)
     cli::cli_alert_success("Dados baixados e cache atualizado com sucesso!")
     
     dados 
     
   } else {
     cli::cli_alert_info("Cache recente encontrado. Carregando dados locais...")
-    readRDS(arquivo_cache)
+    arrow::read_parquet(arquivo_cache, mmap = FALSE)
   }
   
 }, error = function(e) {
@@ -229,7 +229,7 @@ dados_licitacoes <- tryCatch({
   
   if (file.exists(arquivo_cache)) {
     cli::cli_alert_warning("Ativando contingência: Carregando a última versão local salva no cache.")
-    return(readRDS(arquivo_cache))
+    return(arrow::read_parquet(arquivo_cache, mmap = FALSE))
   } else {
     stop("Falha na API e nenhum cache local foi encontrado em ", DIR_SAIDA)
   }
@@ -384,19 +384,18 @@ dados_licitacoes2 <- dados_licitacoes %>%
 
 # salvar ----
 
-# 1. Salva em RDS (backup e compatibilidade)
-saveRDS(dados_licitacoes2, file.path(DIR_SAIDA, "dados_licitacoes.rds"))
-
-saveRDS(dados_lotes_itens, file.path(DIR_SAIDA, "dados_lotes_itens.rds"))
-
-saveRDS(dados_pncp, file.path(DIR_SAIDA, "dados_pncp.rds"))
-
-saveRDS(dados_item_pncp, file.path(DIR_SAIDA, "dados_item_pncp.rds"))
-
 dados_carga <- tibble::tibble(
   data_hora_atualizacao = Sys.time()
 )
-saveRDS(dados_carga, file.path(DIR_SAIDA, "dados_carga.rds"))
+
+# 1. Salva em Parquet
+dir_parquet_lic <- file.path(DIR_SAIDA, "parquet")
+dir.create(dir_parquet_lic, recursive = TRUE, showWarnings = FALSE)
+arrow::write_parquet(dados_licitacoes2, file.path(dir_parquet_lic, "dados_licitacoes.parquet"))
+arrow::write_parquet(dados_lotes_itens, file.path(dir_parquet_lic, "dados_lotes_itens.parquet"))
+arrow::write_parquet(dados_pncp,        file.path(dir_parquet_lic, "dados_pncp.parquet"))
+arrow::write_parquet(dados_item_pncp,   file.path(dir_parquet_lic, "dados_item_pncp.parquet"))
+arrow::write_parquet(dados_carga,       file.path(dir_parquet_lic, "dados_carga.parquet"))
 
 # 2. Salva em JSON (Backend Go ultraleve Aurora)
 cli::cli_alert_info("Exportando dados em formato JSON para o backend Go...")
@@ -407,7 +406,7 @@ jsonlite::write_json(dados_item_pncp, file.path(DIR_SAIDA, "dados_item_pncp.json
 
 jsonlite::write_json(dados_carga, file.path(DIR_SAIDA, "dados_carga.json"), auto_unbox = TRUE)
 
-cli::cli_alert_success(paste("Arquivos JSON e RDS gerados com sucesso em:", DIR_SAIDA))
+cli::cli_alert_success(paste("Arquivos Parquet e JSON gerados com sucesso em:", DIR_SAIDA))
 
 dados_licitacoes2 %>% count(is_atrasado, status_prazo, is.na(dias_desde_analise_sei))
 
