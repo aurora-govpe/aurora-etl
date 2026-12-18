@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 library(httr2)
 library(jsonlite)
 library(tibble)
@@ -65,8 +74,22 @@ dados_pam_uf_final <- dados_pam_uf %>%
   ) %>%
   arrange(cod_uf, ano)
 
-dados_pam_uf_final %>% View()
+# 5. Exportação para Parquet e Excel
+dir_parquet_agr <- file.path(if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else dir_destino, "parquet")
+dir.create(dir_parquet_agr, recursive = TRUE, showWarnings = FALSE)
+arrow::write_parquet(dados_pam_uf_final, file.path(dir_parquet_agr, "dados_pam_uf_2020_2025.parquet"), compression = "snappy")
 
-# 5. Exportação para arquivo Excel
 caminho_arquivo <- file.path(dir_destino, "dados_pam_uf_2020_2025.xlsx")
 write_xlsx(dados_pam_uf_final, caminho_arquivo)
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

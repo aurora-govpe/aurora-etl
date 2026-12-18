@@ -11,7 +11,11 @@ library(readr)
 library(RPostgres)
 
 # setup ----
-config_path <- file.path("data", "config.yml")
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
+
+config_path <- if (file.exists(file.path(DIR_RAW_AURORA, "config.yml"))) file.path(DIR_RAW_AURORA, "config.yml") else file.path("data", "config.yml")
 
 config_tokens <- config::get('tokens', file = config_path)
 
@@ -19,10 +23,14 @@ bdpe_store_token(
   'liquidacao_2025',
   config_tokens$liquidacao_2025)
 
+with_garage_tunnel({
+  try(s3_ensure_local(file.path(DIR_RAW_AURORA, "efisco/liquidacao_23_24.qs")), silent = TRUE)
+})
+
 # etl ----
 ## liquidação 2023-24 ----
 liquidacao_23_24_qs <- qs::qread(
-  'data/efisco/liquidacao_23_24.qs'
+  file.path(DIR_RAW_AURORA, "efisco/liquidacao_23_24.qs")
 )
 
 ## liquidação 2025 ----
@@ -41,12 +49,16 @@ liquidacao_2025_bdpe <- tryCatch(
   },
   error = function(e) {
     message("⚠️ Erro ao buscar dados do BigDataPE: carregando versão local.")
-    readRDS("data/efisco/liquidacao_2025_bdpe.rds")
+    path_liq25 <- file.path(DIR_RAW_AURORA, "efisco/liquidacao_2025_bdpe.rds")
+    with_garage_tunnel({ s3_ensure_local(path_liq25) })
+    readRDS(path_liq25)
   }
 )
 
+path_liq25_out <- file.path(DIR_RAW_AURORA, "efisco/liquidacao_2025_bdpe.rds")
 liquidacao_2025_bdpe %>% 
-  write_rds('data/efisco/liquidacao_2025_bdpe.rds')
+  write_rds(path_liq25_out)
+with_garage_tunnel({ s3_sync_up(path_liq25_out) })
 
 df_liquidacao <- liquidacao_2025_bdpe %>%
   mutate(
@@ -85,5 +97,7 @@ df_liquidacao <- liquidacao_2025_bdpe %>%
 
 # salvar ----
 ## liquidação ----
+path_df_liq <- file.path(DIR_RAW_AURORA, "efisco/df_liquidacao.qs")
 df_liquidacao %>% 
-  qs::qsave('data/efisco/df_liquidacao.qs')
+  qs::qsave(path_df_liq)
+with_garage_tunnel({ s3_sync_up(path_df_liq) })

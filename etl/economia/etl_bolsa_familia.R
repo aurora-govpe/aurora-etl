@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - BOLSA FAMÍLIA MUNICIPAL (MDS / SAGICAD / MI SOCIAL)
 # ==============================================================================
@@ -147,12 +156,12 @@ if (api_online) {
 }
 
 # 5. Gravação da Camada Bruta e Tratamento Ouro --------------------------------
-arquivo_prata <- file.path(dir_raw_econ, "bolsa_familia_pe_bruto.rds")
+arquivo_prata <- file.path(dir_raw_econ, "bolsa_familia_pe_bruto.parquet")
 out_pqt_bf    <- file.path(dir_out_pqt, "df_bolsa_familia_municipios_pe.parquet")
 
 if (!is.null(df_bf_bruto) && nrow(df_bf_bruto) > 0) {
-  # Salva camada bruta em RDS
-  saveRDS(df_bf_bruto, arquivo_prata)
+  # Salva camada bruta em Parquet
+  arrow::write_parquet(df_bf_bruto, arquivo_prata)
   cat(glue("💾 [Prata] Camada bruta salva: {arquivo_prata} ({nrow(df_bf_bruto)} registros)\n"))
   
   # Tratamento e Padronização
@@ -196,3 +205,15 @@ if (!is.null(df_bf_bruto) && nrow(df_bf_bruto) > 0) {
 }
 
 cat("✅ [Bolsa Família] Pipeline finalizado!\n")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

@@ -9,11 +9,16 @@ options(java.parameters = "-Xmx4g")
 library(rJava)
 library(RJDBC)
 
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
+if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
+
 config_path <- file.path("data", "config.yml")
 
 config_bdpe <- config::get('bdpe', file = config_path)
 
-drv <- JDBC(driverClass = "io.trino.jdbc.TrinoDriver", classPath = "data/trino-jdbc-468.jar")
+drv <- JDBC(driverClass = "io.trino.jdbc.TrinoDriver", classPath = file.path(DIR_RAW_AURORA, "trino-jdbc-468.jar"))
 
 url <- glue("jdbc:trino://{config_bdpe$db_host}:{config_bdpe$db_port}?SSL=true&user={config_bdpe$db_user}&password={config_bdpe$db_pass}")
 
@@ -42,13 +47,14 @@ contratos_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/liquidacao_2025_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/contratos_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/contratos_bdpe.parquet"))
   }
 )
 
 contratos_bdpe %>% glimpse()
 
-contratos_bdpe %>% write_parquet('data/efisco/contratos_bdpe.parquet')
+contratos_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/contratos_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/contratos_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -75,7 +81,7 @@ empenhos_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/empenhos_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/empenhos_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/empenhos_bdpe.parquet"))
   }
 )
 
@@ -83,7 +89,8 @@ empenhos_bdpe %>% glimpse()
 
 empenhos_bdpe %>% count(exercicio)
 
-empenhos_bdpe %>% write_parquet('data/efisco/empenhos_bdpe.parquet')
+empenhos_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/empenhos_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/empenhos_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -111,13 +118,14 @@ empenho_2020_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/empenho_2020_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/empenho_2020_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/empenho_2020_bdpe.parquet"))
   }
 )
 
 empenho_2020_bdpe %>% glimpse()
 
-empenho_2020_bdpe %>% write_parquet('data/efisco/empenho_2020_bdpe.parquet')
+empenho_2020_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/empenho_2020_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/empenho_2020_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -144,13 +152,14 @@ liquidacao_2020_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/liquidacao_2025_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/liquidacao_2020_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2020_bdpe.parquet"))
   }
 )
 
 liquidacao_2020_bdpe %>% glimpse()
 
-liquidacao_2020_bdpe %>% write_parquet('data/efisco/liquidacao_2020_bdpe.parquet')
+liquidacao_2020_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2020_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2020_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -178,13 +187,14 @@ empenho_2021_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/empenho_2021_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/empenho_2021_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/empenho_2021_bdpe.parquet"))
   }
 )
 
 empenho_2021_bdpe %>% glimpse()
 
-empenho_2021_bdpe %>% write_parquet('data/efisco/empenho_2021_bdpe.parquet')
+empenho_2021_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/empenho_2021_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/empenho_2021_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -211,11 +221,12 @@ liquidacao_2021_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/liquidacao_2025_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/liquidacao_2021_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2021_bdpe.parquet"))
   }
 )
 
-liquidacao_2021_bdpe %>% write_parquet('data/efisco/liquidacao_2021_bdpe.parquet')
+liquidacao_2021_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2021_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2021_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -242,13 +253,14 @@ empenho_2022_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/empenho_2022_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/empenho_2022_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/empenho_2022_bdpe.parquet"))
   }
 )
 
 empenho_2022_bdpe %>% glimpse()
 
-empenho_2022_bdpe %>% write_parquet('data/efisco/empenho_2022_bdpe.parquet')
+empenho_2022_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/empenho_2022_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/empenho_2022_bdpe.parquet")) })
 
 ### liquidação ----
 tictoc::tic("tempo_liquidacao_2022_bdpe_jdbc")
@@ -274,11 +286,12 @@ liquidacao_2022_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/liquidacao_2025_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/liquidacao_2022_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2022_bdpe.parquet"))
   }
 )
 
-liquidacao_2022_bdpe %>% write_parquet('data/efisco/liquidacao_2022_bdpe.parquet')
+liquidacao_2022_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2022_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2022_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -306,11 +319,12 @@ liquidacao_2023_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/liquidacao_2025_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/liquidacao_2023_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2023_bdpe.parquet"))
   }
 )
 
-liquidacao_2023_bdpe %>% write_parquet('data/efisco/liquidacao_2023_bdpe.parquet')
+liquidacao_2023_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2023_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2023_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -337,11 +351,12 @@ liquidacao_2024_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/liquidacao_2025_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/liquidacao_2024_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2024_bdpe.parquet"))
   }
 )
 
-liquidacao_2024_bdpe %>% write_parquet('data/efisco/liquidacao_2024_bdpe.parquet')
+liquidacao_2024_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2024_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2024_bdpe.parquet")) })
 
 tictoc::toc()
 
@@ -368,7 +383,7 @@ liquidacao_2025_bdpe <- tryCatch(
       "Carregando versão local de backup em {.path data/efisco/liquidacao_2025_bdpe.rds}..."
     )
     
-    read_parquet("data/efisco/liquidacao_2025_bdpe.parquet")
+    read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2025_bdpe.parquet"))
   }
 )
 
@@ -376,4 +391,5 @@ tictoc::toc()
 
 liquidacao_2025_bdpe %>% glimpse()
 
-liquidacao_2025_bdpe %>% write_parquet('data/efisco/liquidacao_2025_bdpe.parquet')
+liquidacao_2025_bdpe %>% write_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2025_bdpe.parquet"))
+with_garage_tunnel({ s3_sync_up(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2025_bdpe.parquet")) })

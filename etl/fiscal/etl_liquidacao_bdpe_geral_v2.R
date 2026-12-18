@@ -1,3 +1,8 @@
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
+if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
+
 # versão jdbc ----
 library(arrow)
 library(BigDataPE)
@@ -8,25 +13,25 @@ library(stringr)
 library(tidyverse)
 
 ## 1. Carga dos Parquets de Liquidação ----
-liquidacao_2020_bdpe <- read_parquet('data/efisco/liquidacao_2020_bdpe.parquet') %>%
+liquidacao_2020_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2020_bdpe.parquet")) %>%
   mutate(ano = 2020, chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd))
 
-liquidacao_2021_bdpe <- read_parquet('data/efisco/liquidacao_2021_bdpe.parquet') %>%
+liquidacao_2021_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2021_bdpe.parquet")) %>%
   mutate(ano = 2021, chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd))
 
-liquidacao_2022_bdpe <- read_parquet('data/efisco/liquidacao_2022_bdpe.parquet') %>%
+liquidacao_2022_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2022_bdpe.parquet")) %>%
   mutate(ano = 2022, chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd))
 
-liquidacao_2023_bdpe <- read_parquet('data/efisco/liquidacao_2023_bdpe.parquet') %>%
+liquidacao_2023_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2023_bdpe.parquet")) %>%
   mutate(ano = 2023, chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd))
 
-liquidacao_2024_bdpe <- read_parquet('data/efisco/liquidacao_2024_bdpe.parquet') %>%
+liquidacao_2024_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2024_bdpe.parquet")) %>%
   mutate(ano = 2024, chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd))
 
-liquidacao_2025_bdpe <- read_parquet('data/efisco/liquidacao_2025_bdpe.parquet') %>%
+liquidacao_2025_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2025_bdpe.parquet")) %>%
   mutate(ano = 2025, chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd))
 
-liquidacao_2026_bdpe <- read_parquet('data/efisco/liquidacao_2026_bdpe.parquet') %>%
+liquidacao_2026_bdpe <- read_parquet(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2026_bdpe.parquet")) %>%
   mutate(ano = 2026, chave_contrato = paste0(gbpcontr_sq, gbpcontr_nu_ano, str_remove_all(sg_ugc, "-"), ug_cd))
 
 ## 2. Consolidação da Base Fato ----
@@ -54,7 +59,7 @@ liquidacao_bdpe <- liquidacao_2026_bdpe %>%
 
 ## 3. Carga das Bases Auxiliares ----
 dados_contratos <- read.csv2(
-  'data/efisco/EF_CONTRATO.csv',
+  file.path(DIR_RAW_AURORA, "efisco/EF_CONTRATO.csv"),
   sep = '|',
   encoding = 'UTF-8'
 ) %>%
@@ -64,7 +69,7 @@ dados_contratos <- read.csv2(
   distinct(contrato_limpo, .keep_all = TRUE)
 
 temas_gasto <- read.csv2(
-  "data/efisco/orcamento_temas_subtemas.csv", 
+  file.path(DIR_RAW_AURORA, "efisco/orcamento_temas_subtemas.csv"), 
   sep = ";",
   encoding = "UTF-8"
 ) %>%
@@ -140,7 +145,9 @@ mutate(
 )
 
 ## 6. Exportação do Dataset Otimizado ----
-write_parquet(liquidacao_consolidada, 'data/efisco/contratos_bdpe.parquet')
+out_v2 <- file.path(DIR_RAW_AURORA, "efisco/contratos_bdpe.parquet")
+write_parquet(liquidacao_consolidada, out_v2)
+with_garage_tunnel({ s3_sync_up(out_v2) })
 # write_parquet(liquidacao_consolidada, 'app_aurora_orcamento/data/contratos_bdpe.parquet')
 
 cat("[SUCCESS] ETL concluído com sucesso! Dataset gerado com labels e IDs numéricos.\n")

@@ -46,6 +46,14 @@ if (file.exists("R/paths.R")) {
   source("../../etl/paths.R")
 }
 
+if (file.exists("R/garage_s3.R")) {
+  source("R/garage_s3.R")
+} else if (file.exists("../R/garage_s3.R")) {
+  source("../R/garage_s3.R")
+} else if (file.exists("../../R/garage_s3.R")) {
+  source("../../R/garage_s3.R")
+}
+
 # Fallbacks defensivos
 if (!exists("DIR_ETL"))        DIR_ETL        <- getwd()
 if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- file.path(DIR_ETL, "data")
@@ -126,6 +134,7 @@ dbDisconnect(con)
 # Grava/Atualiza o Parquet parcial do ano corrente na pasta de parquets anuais
 file_ano_atual <- file.path(DIR_ANOS_PARQUET, glue("execucao_{ano_atual_num}.parquet"))
 write_parquet(dados_ano_atual, file_ano_atual)
+with_garage_tunnel({ s3_sync_up(file_ano_atual) })
 # cli::cli_alert_success(glue("Parquet do ano {ano_atual_num} gravado em {.path {file_ano_atual}}"))
 
 # 5. Carga/Conversão Inicial dos Anos Históricos (Excels antigos) ----
@@ -156,6 +165,12 @@ execucao_bdpe <- open_dataset(arquivos_parquets) %>%
 # 7. Regras de Negócio e Classificações Originais ----
 # Busca priorizando as pastas dedicadas parquet/
 caminho_op_cred <- if (file.exists(file.path(dir_parquet_out, "dados_op_cred.parquet"))) file.path(dir_parquet_out, "dados_op_cred.parquet") else file.path(DIR_RAW_AURORA, "efisco/parquet/dados_op_cred.parquet")
+path_traducao_fonte <- file.path(DIR_BASE, "traducao_fonte_sintetica.xlsx")
+
+with_garage_tunnel({
+  s3_ensure_local(caminho_op_cred)
+  s3_ensure_local(path_traducao_fonte)
+})
 
 dados_op_cred <- arrow::read_parquet(caminho_op_cred)
 
@@ -216,9 +231,10 @@ orcamento_bdpe_vf <- execucao_bdpe_2 %>%
 
 # 8. Salvamento dos Parquets Finais para a Aplicação ----
 # 8.1 Cópia intermediária no efisco/execucao/parquet
+path_interm_exec <- file.path(DIR_SAIDA_PARQUET, "execucao_bdpe.parquet")
 execucao_bdpe_2 %>% 
   mutate(mes = ifelse(mes == 99, 1, mes)) %>% 
-  write_parquet(file.path(DIR_SAIDA_PARQUET, "execucao_bdpe.parquet"))
+  write_parquet(path_interm_exec)
 
 # 8.2 Gravação oficial na subpasta de parquet do Aurora (DIR_OUT_AURORA/parquet)
 path_final_execucao  <- file.path(dir_parquet_out, "execucao_bdpe.parquet")
@@ -227,7 +243,14 @@ path_final_orcamento <- file.path(dir_parquet_out, "orcamento_bdpe.parquet")
 write_parquet(execucao_bdpe_vf, path_final_execucao)
 write_parquet(orcamento_bdpe_vf, path_final_orcamento)
 
+with_garage_tunnel({
+  purrr::walk(
+    list(path_interm_exec, path_final_execucao, path_final_orcamento),
+    ~ s3_sync_up(.x)
+  )
+})
+
 cli::cli_alert_success("Bases gravadas com sucesso nos respectivos diretórios Parquet:")
 cli::cli_alert_info("Aplicação: {.path {path_final_execucao}}")
 cli::cli_alert_info("Aplicação: {.path {path_final_orcamento}}")
-cli::cli_alert_info("Intermediário: {.path {file.path(DIR_SAIDA_PARQUET, 'execucao_bdpe.parquet')}}")
+cli::cli_alert_info("Intermediário: {.path {path_interm_exec}}")

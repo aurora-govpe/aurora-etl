@@ -5,18 +5,19 @@ library(purrr)
 library(lubridate)
 library(arrow) # Biblioteca para manipulação de arquivos Parquet
 
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+
 # 1. Validação do Sistema Operacional e Definição dos Caminhos
 is_linux <- Sys.info()[["sysname"]] == "Linux"
 
 if (is_linux) {
   Sys.setlocale(locale = "pt_BR.utf8")
-  
   path_db <- "/srv/dados/convenios_receitas/db.sqlite3"
-  dir_saida_parquet <- "/srv/dados/aurora/parquet"
 } else {
   path_db <- "data/db.sqlite3"
-  dir_saida_parquet <- "app_aurora_novo/data/parquet"
 }
+dir_saida_parquet <- file.path(if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora", "parquet")
 
 # Garante que o diretório de destino exista
 if (!dir.exists(dir_saida_parquet)) {
@@ -129,8 +130,10 @@ df_convenios_receita <- df_convenios_raw %>%
   )
 
 # 5. Salvando o arquivo no formato Parquet
+out_conv_rec_pq <- file.path(dir_saida_parquet, "df_convenios_receita.parquet")
 arrow::write_parquet(
   x = df_convenios_receita,
-  sink = file.path(dir_saida_parquet, "df_convenios_receita.parquet"),
+  sink = out_conv_rec_pq,
   compression = "snappy"
 )
+with_garage_tunnel({ s3_sync_up(out_conv_rec_pq) })

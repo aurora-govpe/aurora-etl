@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT: PROCESSAMENTO DE INDICADORES DE SEGURANÇA PÚBLICA (MVI / CVP / VCM)
 # Objetivo: Download de dados brutos de segurança via Google Drive, consolidação
@@ -56,27 +65,15 @@ if (file.exists(AUTH_PATH)) {
 }
 
 # ------------------------------------------------------------------------------
-# 4. DOWNLOAD DAS BASES BRUTAS VIA GOOGLE DRIVE
+# 4. SINCRONIZAÇÃO LOCAL-FIRST DAS BASES BRUTAS (GARAGE S3)
 # ------------------------------------------------------------------------------
-id_trad     <- "1n6mENgDHVkldzdX3VRCi3Yn3eRahnyk6-mqnL1dp6vU"
-id_cvli     <- "1atG2QZM4Qp0ODRRSZFMCEgRIr-QfGg2s"
-id_cvp      <- "12I-TAYLkFZ7SGyHudZ037JrVnlPEBwJy"
-id_tx_mvi   <- "1Exp3nlOlryey4_Djb1vHeRsFx0fym5a1"
-id_tx_cvp <- "1_ZdrvAcmE92kdxxMWTTXBWtc5Igo5tD2"
-id_rfv      <- "1jkuTgbfKUbVDhnXuTr5sNGo8rTCMxNk9"
-id_tent_mvi <- "1tX4_Y-n_AGSgJXQTpSI7BPMcGeBe1FMD"
-id_vcm      <- "1sTfMc9w1o-5BtpxuEAnvkf3Z5GAH4jTv"
+purrr::walk(
+  c("traducao.xlsx", "ppv_cvli.parquet", "cvp_df.parquet", "rfv_tbl.parquet",
+    "ppv_tent_cvli.parquet", "vcm_tbl.parquet", "tx_mvi.parquet", "tx_cvp.parquet"),
+  ~ s3_ensure_path(file.path(DIR_RAW_AURORA, .x))
+)
 
-drive_download(as_id(id_trad),     path = file.path(DIR_RAW_AURORA, "traducao.xlsx"),     overwrite = TRUE)
-drive_download(as_id(id_cvli),     path = file.path(DIR_RAW_AURORA, "ppv_cvli.parquet"),      overwrite = TRUE)
-drive_download(as_id(id_cvp),      path = file.path(DIR_RAW_AURORA, "cvp_df.parquet"),        overwrite = TRUE)
-drive_download(as_id(id_rfv),      path = file.path(DIR_RAW_AURORA, "rfv_tbl.parquet"),        overwrite = TRUE)
-drive_download(as_id(id_tent_mvi), path = file.path(DIR_RAW_AURORA, "ppv_tent_cvli.parquet"), overwrite = TRUE)
-drive_download(as_id(id_vcm),      path = file.path(DIR_RAW_AURORA, "vcm_tbl.parquet"),        overwrite = TRUE)
-drive_download(as_id(id_tx_mvi),      path = file.path(DIR_RAW_AURORA, "tx_mvi.parquet"),        overwrite = TRUE)
-drive_download(as_id(id_tx_cvp),      path = file.path(DIR_RAW_AURORA, "tx_cvp.parquet"),        overwrite = TRUE)
-
-cli_alert_success("Bases brutas de segurança baixadas com sucesso em {.path {DIR_RAW_AURORA}}.")
+cli_alert_success("Bases brutas de segurança garantidas via Garage/disco em {.path {DIR_RAW_AURORA}}.")
 
 # ------------------------------------------------------------------------------
 # 5. CARREGAMENTO E PROCESSAMENTO DOS DADOS
@@ -308,14 +305,7 @@ writexl::write_xlsx(lista_exportacao, caminho_out_xlsx)
 writexl::write_xlsx(lista_exportacao, caminho_raw_xlsx)
 cli_alert_success("Arquivos Excel gravados com sucesso em {.path {caminho_out_xlsx}}.")
 
-# --- 7.2 Exportação RDS ---
-readr::write_rds(df_mvi_cvp, file.path(DIR_OUT_AURORA, "df_mvi_cvp_municipios.rds"))
-readr::write_rds(df_pe,      file.path(DIR_OUT_AURORA, "df_mvi_cvp_pe.rds"))
-readr::write_rds(df_mvi_cvp, file.path(DIR_RAW_AURORA, "df_mvi_cvp_municipios.rds"))
-readr::write_rds(df_pe,      file.path(DIR_RAW_AURORA, "df_mvi_cvp_pe.rds"))
-cli_alert_success("Arquivos RDS gravados com sucesso.")
-
-# --- 7.3 Exportação Parquet ---
+# --- 7.2 Exportação Parquet ---
 arrow::write_parquet(df_mvi_cvp, file.path(dir_parquet_out, "df_mvi_cvp_municipios.parquet"))
 arrow::write_parquet(df_pe,      file.path(dir_parquet_out, "df_mvi_cvp_pe.parquet"))
 arrow::write_parquet(df_mvi_cvp, file.path(dir_parquet_raw, "df_mvi_cvp_municipios.parquet"))
@@ -340,3 +330,15 @@ tryCatch({
 }, error = function(e) {
   cli_alert_danger("Falha ao gravar no Google Sheets: {.val {e$message}}")
 })
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

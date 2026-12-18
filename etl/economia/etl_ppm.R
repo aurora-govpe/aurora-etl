@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - PESQUISA DA PECUÁRIA MUNICIPAL (PPM - IBGE / SIDRA)
 # ==============================================================================
@@ -71,9 +80,9 @@ lista_prod <- lapply(urls_produtos, function(u) {
 df_prod_bruto <- bind_rows(lista_prod)
 
 # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
-saveRDS(df_reb_bruto, file.path(dir_prata, "ppm_rebanhos_bruto.rds"))
-saveRDS(df_prod_bruto, file.path(dir_prata, "ppm_origem_animal_bruto.rds"))
-cat(glue::glue("💾 [Prata] Arquivos brutos salvos em: {dir_prata}\n"))
+arrow::write_parquet(df_reb_bruto,  file.path(dir_prata, "ppm_rebanhos_bruto.parquet"))
+arrow::write_parquet(df_prod_bruto, file.path(dir_prata, "ppm_origem_animal_bruto.parquet"))
+cat(glue::glue("💾 [Prata] Arquivos brutos salvos em Parquet: {dir_prata}\n"))
 
 # 5. Tratamento e Estruturação (Camada Ouro) ------------------------------------
 cat("⚙️ Processando e harmonizando dados de pecuária...\n")
@@ -193,3 +202,15 @@ arquivo_ouro_parquet <- file.path(dir_ouro, "ppm_pecuaria.parquet")
 write_parquet(df_ppm_ouro, arquivo_ouro_parquet)
 
 cat(glue::glue("✅ [Ouro] Base Parquet de pecuária salva: {arquivo_ouro_parquet} ({nrow(df_ppm_ouro)} linhas)\n\n"))
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

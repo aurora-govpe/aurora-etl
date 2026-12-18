@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT 04: HABITAÇÃO E DESENVOLVIMENTO URBANO (SEDUH)
 # Órgãos Atendidos: CEHAB, SEDU, PERPART e SEHAB
@@ -9,11 +18,21 @@
 # ------------------------------------------------------------------------------
 url_dados_cehab <- "https://docs.google.com/spreadsheets/d/1iE3Sl2CTIDH2cbEp4fI4Tqk-dS92pze83RgTmNC5NRI/edit?gid=1983646507#gid=1983646507"
 
-df_cehab_raw <- read_sheet(
-  ss    = url_dados_cehab,
-  sheet = "Principal"
-) %>%
+path_cehab_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "cehab.xlsx")
+s3_ensure_path(path_cehab_xlsx)
+df_cehab_raw <- readxl::read_excel(path = path_cehab_xlsx, sheet = "Principal") %>%
   clean_names()
+
+parse_data_cehab <- function(x) {
+  if (inherits(x, c("Date", "POSIXt"))) return(as.Date(x))
+  x_chr <- stringr::str_trim(as.character(x))
+  res <- suppressWarnings(lubridate::parse_date_time(x_chr, orders = c("ymd", "dmy", "ymd HMS", "dmy HMS")))
+  out <- as.Date(res)
+  num <- suppressWarnings(as.numeric(x_chr))
+  idx_num <- is.na(out) & !is.na(num) & num > 20000 & num < 80000
+  if (any(idx_num)) out[idx_num] <- as.Date(num[idx_num], origin = "1899-12-30")
+  out
+}
 
 df_cehab <- df_cehab_raw %>%
   mutate(
@@ -37,8 +56,8 @@ df_cehab <- df_cehab_raw %>%
       str_c(fonte, diretoria, sep = " - "),
       str_c(fonte, diretoria, secretaria_unidade_orig, sep = " - ")
     ),
-    data_de_inicio   = format(as.Date(data_de_inicio), "%d/%m/%Y"),
-    data_de_termino  = format(as.Date(data_de_termino), "%d/%m/%Y"),
+    data_de_inicio   = format(parse_data_cehab(data_de_inicio), "%d/%m/%Y"),
+    data_de_termino  = format(parse_data_cehab(data_de_termino), "%d/%m/%Y"),
     percent_execucao = str_replace(str_squish(as.character(as.numeric(percent_execucao_fisica) / 100)), ",", "."),
     valor_total      = as.character(valor_total)
   ) %>%
@@ -162,8 +181,6 @@ jsonlite::write_json(
   na = "null"
 )
 
-df_ilumina_final %>% View()
-
 cli_alert_success("Bases da SEDU processadas ({nrow(seduh_df_multi)} registros).")
 
 
@@ -172,7 +189,9 @@ cli_alert_success("Bases da SEDU processadas ({nrow(seduh_df_multi)} registros).
 # ------------------------------------------------------------------------------
 url_dados_perpart <- "https://docs.google.com/spreadsheets/d/1N-y4OfG9OQLspGGKwlFQD2DD1OhLU6zJ1n9oThQxeC0/edit?gid=467727708#gid=467727708"
 
-perpart_df_multi <- read_sheet(ss = url_dados_perpart, sheet = "BASE ANA_NT") %>%
+path_perpart_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "perpart.xlsx")
+s3_ensure_path(path_perpart_xlsx)
+perpart_df_multi <- readxl::read_excel(path = path_perpart_xlsx, sheet = "BASE ANA_NT") %>%
   clean_names() %>%
   select(!starts_with("x")) %>%
   rename(status_detalhado = status) %>%
@@ -320,3 +339,14 @@ cat("✅ Scripts de habitação finalizados\n")
 
 df_regularizacoes_final %>% filter(is.na(ibge7) & !is.na(municipio)) %>% distinct(municipio)
 seduh_sehab_df_multi %>% filter(is.na(ibge7) & !is.na(municipio)) %>% distinct(municipio)
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

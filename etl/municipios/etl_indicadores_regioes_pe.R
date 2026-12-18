@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT: etl_indicadores_rd_pe.R
 # Objetivo: Extração, tratamento e consolidação multi-fonte de indicadores
@@ -157,10 +166,8 @@ if (file.exists(auth_path)) {
   cli_alert_warning("Credencial do Google não encontrada em: {.path {auth_path}}")
 }
 
-url_lista <- "https://docs.google.com/spreadsheets/d/1WNuK75MyAHYofzvd6wkiVIG-FHpwqruIDyUMtkfBlOI/edit?gid=1805893996#gid=1805893996"
-caminho_indicador <- tempfile(fileext = ".xlsx")
-drive_download(file = googledrive::as_id(url_lista), path = caminho_indicador, overwrite = TRUE)
-
+caminho_indicador <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "lista_indicadores.xlsx")
+s3_ensure_path(caminho_indicador)
 if (!file.exists(caminho_indicador)) {
   cli_abort("Arquivo de lista de indicadores não encontrado.")
 }
@@ -245,10 +252,8 @@ if (file.exists(caminho_demografia_rd)) {
 }
 
 ## 5.2 PIB Total, Participação (%) e PIB per capita (Recalculado com Pop. 2023) ----
-url_pib_total <- "https://docs.google.com/spreadsheets/d/1zvd0k7mBkDLg3hVH1mWyUDmf8D3y99Yo/edit?gid=1848370469#gid=1848370469"
-caminho_temp_total <- tempfile(fileext = ".xlsx")
-drive_download(file = googledrive::as_id(url_pib_total), path = caminho_temp_total, overwrite = TRUE)
-
+caminho_temp_total <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "pib_total.xlsx")
+s3_ensure_path(caminho_temp_total)
 df_pib_total_raw <- readxl::read_excel(caminho_temp_total)
 colnames(df_pib_total_raw) <- c("cod_municipio", "nm_municipio", "pib_total")
 
@@ -334,10 +339,8 @@ if (file.exists(caminho_demografia_rd)) {
 }
 
 ## 5.2 PIB Total, Participação (%) e PIB per capita (Recalculado com Pop. 2023) ----
-url_pib_total <- "https://docs.google.com/spreadsheets/d/1zvd0k7mBkDLg3hVH1mWyUDmf8D3y99Yo/edit?gid=1848370469#gid=1848370469"
-caminho_temp_total <- tempfile(fileext = ".xlsx")
-drive_download(file = googledrive::as_id(url_pib_total), path = caminho_temp_total, overwrite = TRUE)
-
+caminho_temp_total <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "pib_total.xlsx")
+s3_ensure_path(caminho_temp_total)
 df_pib_total_raw <- readxl::read_excel(caminho_temp_total)
 colnames(df_pib_total_raw) <- c("cod_municipio", "nm_municipio", "pib_total")
 
@@ -378,10 +381,8 @@ if (nrow(df_pop_rd) > 0) {
 cli_alert_success("PIB Total, Participação e PIB per capita (2023) recalculados por RD.")
 
 ## 5.3 Valor Adicionado Bruto (VAB Setorial) ----
-url_vab <- "https://docs.google.com/spreadsheets/d/19vqJZ-KeABzIf18gNW0-EU-_MJS311un/edit?usp=drive_web&ouid=100127074425655821794&rtpof=true"
-caminho_temp_vab <- tempfile(fileext = ".xlsx")
-drive_download(file = googledrive::as_id(url_vab), path = caminho_temp_vab, overwrite = TRUE)
-
+caminho_temp_vab <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "vab.xlsx")
+s3_ensure_path(caminho_temp_vab)
 df_vab_mun <- readxl::read_excel(caminho_temp_vab) %>%
   janitor::clean_names() %>%
   filter(sigla_da_unidade_da_federacao == "PE") %>%
@@ -414,10 +415,8 @@ df_vab_rd <- somar_por_rd(df_vab_mun)
 cli_alert_success("VAB setorial somado por RD.")
 
 ## 5.4 Segurança Pública (Soma de Ocorrências por RD) ----
-url_seguranca <- "https://docs.google.com/spreadsheets/d/1yPbzgctnAvE9p_Vuj_-EbepV_FsTkMQ3H0BNAQfdMtE/edit?gid=1743084514#gid=1743084514"
-caminho_temp_seg <- tempfile(fileext = ".xlsx")
-drive_download(file = googledrive::as_id(url_seguranca), path = caminho_temp_seg, overwrite = TRUE)
-
+caminho_temp_seg <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "seguranca.xlsx")
+s3_ensure_path(caminho_temp_seg)
 df_seguranca_mun <- readxl::read_excel(caminho_temp_seg) %>%
   janitor::clean_names() %>%
   pivot_longer(
@@ -447,43 +446,20 @@ df_seguranca_rd <- somar_por_rd(df_seguranca_mun)
 cli_alert_success("Segurança Pública somada por RD.")
 
 ## 5.5 Vulnerabilidade Social (Água, Esgoto e CadÚnico Recalculados) ----
-id_pasta_vulnerabilidade <- "11SbyKS9ZFN5mCDpIKorUmWEePIaMlQA-"
-arquivos_vulnerabilidade <- drive_ls(googledrive::as_id(id_pasta_vulnerabilidade))
-
+dir_vuln_local <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "vulnerabilidade")
+arqs_vuln <- c(
+  "indicador_agua_pe.parquet",
+  "indicador_esgoto_pe.parquet",
+  "indicador_cad_pessoas_pe.parquet"
+)
 df_agua_rede   <- NULL
 df_agua_esgoto <- NULL
 df_cad_pessoas <- NULL
 
-for (i in seq_len(nrow(arquivos_vulnerabilidade))) {
-  id_arq    <- arquivos_vulnerabilidade$id[i]
-  nome_arq  <- arquivos_vulnerabilidade$name[i]
-  mime_tipo <- arquivos_vulnerabilidade$drive_resource[[i]]$mimeType
-  
-  is_gsheet  <- grepl("spreadsheet", mime_tipo)
-  is_csv     <- grepl("csv", mime_tipo) | grepl("\\.csv$", nome_arq, ignore.case = TRUE)
-  is_parquet <- grepl("parquet", mime_tipo) | grepl("\\.parquet$", nome_arq, ignore.case = TRUE)
-  
-  caminho_temp <- tempfile()
-  
-  if (is_gsheet) {
-    caminho_temp <- paste0(caminho_temp, ".xlsx")
-    drive_download(as_id(id_arq), path = caminho_temp, type = "xlsx", overwrite = TRUE)
-    temp_df <- readxl::read_excel(caminho_temp)
-  } else if (is_csv) {
-    caminho_temp <- paste0(caminho_temp, ".csv")
-    drive_download(as_id(id_arq), path = caminho_temp, overwrite = TRUE)
-    temp_df <- readr::read_csv(caminho_temp, show_col_types = FALSE)
-  } else if (is_parquet) {
-    caminho_temp <- paste0(caminho_temp, ".parquet")
-    drive_download(as_id(id_arq), path = caminho_temp, overwrite = TRUE)
-    temp_df <- arrow::read_parquet(caminho_temp)
-  } else if (grepl("\\.xlsx?$", nome_arq, ignore.case = TRUE)) {
-    caminho_temp <- paste0(caminho_temp, ".xlsx")
-    drive_download(as_id(id_arq), path = caminho_temp, overwrite = TRUE)
-    temp_df <- readxl::read_excel(caminho_temp)
-  } else {
-    next
-  }
+for (nome_arq in arqs_vuln) {
+  caminho_temp <- file.path(dir_vuln_local, nome_arq)
+  s3_ensure_path(caminho_temp)
+  temp_df <- arrow::read_parquet(caminho_temp)
   
   temp_df <- janitor::clean_names(temp_df)
   
@@ -732,11 +708,10 @@ if (file.exists(caminho_comex)) {
 }
 
 ## 5.8 Saúde por RD (Ingestão Direta do CSV no Google Drive) ----
-url_saude_rd <- "https://drive.google.com/file/d/1Q00lIGtgK0dE3SGyiqLAi4SVVwR4BMcc/view?usp=sharing"
-caminho_temp_saude <- tempfile(fileext = ".csv")
+caminho_temp_saude <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "saude", "saude_rd.xlsx")
 
 df_saude_rd <- tryCatch({
-  drive_download(file = googledrive::as_id(url_saude_rd), path = caminho_temp_saude, overwrite = TRUE)
+  s3_ensure_path(caminho_temp_saude)
   
   # Detecta delimitador automaticamente (; ou ,)
   primeira_linha <- readLines(caminho_temp_saude, n = 1, warn = FALSE)
@@ -850,11 +825,8 @@ df_indicadores_rd_final <- df_indicadores_rd_empilhados %>%
 cli_alert_success("Rankings entre as 12 RDs calculados com sucesso.")
 
 # ------------------------------------------------------------------------------
-# 8. EXPORTAÇÃO LOCAL (RDS & PARQUET)
+# 8. EXPORTAÇÃO LOCAL (PARQUET)
 # ------------------------------------------------------------------------------
-readr::write_rds(df_indicadores_rd_empilhados, file.path(DIR_OUT_AURORA, "df_indicadores_rd_empilhados.rds"))
-readr::write_rds(df_indicadores_rd_final, file.path(DIR_OUT_AURORA, "df_indicadores_rd_final.rds"))
-
 caminho_parquet_rd <- file.path(dir_parquet_out, "df_indicadores_rd.parquet")
 arrow::write_parquet(
   df_indicadores_rd_final,
@@ -870,8 +842,6 @@ arrow::write_parquet(
 
 cli_alert_success("Arquivo Parquet oficial das RDs salvo em {.path {caminho_parquet_rd}}.")
 cli_alert_success("Processamento de etl_indicadores_rd_pe.R concluído com sucesso!")
-
-df_indicadores_rd_final %>% View()
 
 # ------------------------------------------------------------------------------
 # 9. EXPORTAÇÃO EXCEL / GOOGLE SHEETS
@@ -899,3 +869,15 @@ googlesheets4::sheet_write(
 )
 
 cli::cli_alert_success("Base {.val df_indicadores_rd_final_xlsx} exportada com sucesso para o Google Sheets!")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

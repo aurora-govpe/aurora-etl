@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - PRODUÇÃO INDUSTRIAL MENSAL (PIM-PF - IBGE / SIDRA)
 # ==============================================================================
@@ -92,9 +101,9 @@ if (nrow(df_pim_bruto) == 0) {
   warning("⚠️ Não foi possível obter novos dados da PIM-PF. Mantendo base anterior se existir.")
 } else {
   # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
-  arquivo_prata_rds <- file.path(dir_prata, "pim_pf_bruto.rds")
-  saveRDS(df_pim_bruto, arquivo_prata_rds)
-  cat(glue::glue("💾 [Prata] Arquivo geral salvo em: {arquivo_prata_rds} ({nrow(df_pim_bruto)} linhas)\n"))
+  arquivo_prata_pqt <- file.path(dir_prata, "pim_pf_bruto.parquet")
+  arrow::write_parquet(df_pim_bruto, arquivo_prata_pqt)
+  cat(glue::glue("💾 [Prata] Arquivo geral salvo em: {arquivo_prata_pqt} ({nrow(df_pim_bruto)} linhas)\n"))
 
   # Recorte e gravação na subpasta textil
   col_atv_raw <- names(df_pim_bruto)[str_detect(names(df_pim_bruto), regex("atividades|cnae", ignore_case = TRUE))][1]
@@ -103,9 +112,9 @@ if (nrow(df_pim_bruto) == 0) {
   } else {
     df_pim_bruto
   }
-  arquivo_textil_rds <- file.path(dir_textil, "pim_pf_textil_confeccao_bruto.rds")
-  saveRDS(df_pim_textil_bruto, arquivo_textil_rds)
-  cat(glue::glue("💾 [Prata - Têxtil] Arquivo salvo em: {arquivo_textil_rds} ({nrow(df_pim_textil_bruto)} linhas)\n"))
+  arquivo_textil_pqt <- file.path(dir_textil, "pim_pf_textil_confeccao_bruto.parquet")
+  arrow::write_parquet(df_pim_textil_bruto, arquivo_textil_pqt)
+  cat(glue::glue("💾 [Prata - Têxtil] Arquivo salvo em: {arquivo_textil_pqt} ({nrow(df_pim_textil_bruto)} linhas)\n"))
   
   # 5. Tratamento, limpeza e estruturação (Camada Ouro) -------------------------
   cat("⚙️ Processando séries temporais da indústria para a camada Ouro...\n")
@@ -187,4 +196,16 @@ if (nrow(df_pim_bruto) == 0) {
   write_parquet(df_pim_ouro, arquivo_ouro_parquet)
   
   cat(glue::glue("✅ [Ouro] Base Parquet da indústria salva: {arquivo_ouro_parquet} ({nrow(df_pim_ouro)} linhas)\n\n"))
+}
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
 }

@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT: etl_indicadores_ufs.R
 # Objetivo: Extração, tratamento e consolidação multi-fonte de indicadores
@@ -98,20 +107,17 @@ caminho_passageiros     <- file.path(DIR_RAW_AURORA, "aeroportuaria/df_passageir
 
 caminho_turismo     <- file.path(DIR_DADOS, "parquet/pms_iatur_uf.parquet")
 
-## Lista de indicadores ----
-url_lista <- "https://docs.google.com/spreadsheets/d/1WNuK75MyAHYofzvd6wkiVIG-FHpwqruIDyUMtkfBlOI/edit?gid=1805893996#gid=1805893996"
-caminho_indicador <- tempfile(fileext = ".xlsx")
+## Lista de indicadores (Local-First + Garage S3) ----
+dir_gdrive_muni <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios")
+caminho_indicador <- file.path(dir_gdrive_muni, "lista_indicadores.xlsx")
+s3_ensure_path(caminho_indicador)
 
-drive_download(file = googledrive::as_id(url_lista), path = caminho_indicador, overwrite = TRUE)
-
-## Déficit Habitacional (Google Drive) ----
-url_deficit_hab <- "https://docs.google.com/spreadsheets/d/1AwlL17JBmASv8Jurnkb6zhfXc0fzGQwp/edit?gid=1984136610#gid=1984136610"
-caminho_deficit_hab <- tempfile(fileext = ".xlsx")
-
+## Déficit Habitacional (Local-First + Garage S3) ----
+caminho_deficit_hab <- file.path(dir_gdrive_muni, "deficit_hab.xlsx")
 tryCatch({
-  drive_download(file = googledrive::as_id(url_deficit_hab), path = caminho_deficit_hab, overwrite = TRUE)
+  s3_ensure_path(caminho_deficit_hab)
 }, error = function(e) {
-  cli_alert_warning("Falha ao baixar planilha de Déficit Habitacional do Google Drive: {e$message}")
+  cli_alert_warning("Falha ao garantir planilha de Déficit Habitacional: {e$message}")
 })
 
 # ------------------------------------------------------------------------------
@@ -1072,7 +1078,6 @@ extrair_turismo_uf <- function() {
 df_turismo_ufs <- extrair_turismo_uf() %>%
   filter(ano >= "2020")
 
-df_turismo_ufs %>% View()
 cli_alert_success("Turismo (IATUR - mensal) processado.")
 
 # ------------------------------------------------------------------------------
@@ -1123,24 +1128,17 @@ df_indicadores_ufs <- bind_rows(
 cli_alert_success("Base consolidada com {nrow(df_indicadores_ufs)} registros totais.")
 
 # ------------------------------------------------------------------------------
-# 7. EXPORTAÇÃO UNIFICADA (PARQUET & RDS)
+# 7. EXPORTAÇÃO UNIFICADA (PARQUET)
 # ------------------------------------------------------------------------------
 caminho_parquet_sub  <- file.path(dir_parquet_out, "df_indicadores_ufs.parquet")
 caminho_parquet_root <- file.path(DIR_OUT_AURORA, "df_indicadores_ufs.parquet")
-caminho_rds_root     <- file.path(DIR_OUT_AURORA, "df_indicadores_ufs.rds")
 
 # Gravação Parquet (Snappy)
 arrow::write_parquet(df_indicadores_ufs, caminho_parquet_sub,  compression = "snappy")
 arrow::write_parquet(df_indicadores_ufs, caminho_parquet_root, compression = "snappy")
 
-# Gravação RDS (Backup)
-readr::write_rds(df_indicadores_ufs, caminho_rds_root)
-
 cli_alert_success("Arquivos exportados com sucesso:")
 cli_alert_info("Parquet: {.path {caminho_parquet_sub}}")
-cli_alert_info("RDS:     {.path {caminho_rds_root}}")
-
-df_indicadores_ufs %>% View()
 
 # ------------------------------------------------------------------------------
 # 7.1 GERAÇÃO E EXPORTAÇÃO DE METADADOS (JSON PARA FRONTEND)
@@ -1259,3 +1257,15 @@ cli_alert_success("Metadados JSON exportados com sucesso em: {.path {caminho_jso
 # )
 # 
 # cli::cli_alert_success("Base {.val df_indicadores_ufs} exportada com sucesso para o Google Sheets!")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

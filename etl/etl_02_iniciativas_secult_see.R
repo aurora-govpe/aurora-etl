@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT 02: TRATAMENTO E PROCESSAMENTO DE CONVÊNIOS - SECULT E SEE
 # Objetivo: Importação e padronização dos dados de convênios das secretarias
@@ -109,11 +118,9 @@ if (file.exists(googlesheets_token_path)) {
 url_dados_convenios_educacao <- "https://docs.google.com/spreadsheets/d/18E5lQtemh7-iepWQlWP7AJUAWaPAaogFGaPzH7Ml-mo/edit?gid=1878243986#gid=1878243986"
 
 # 2.2 Importação da Planilha Google Sheets
-dados_convenios_educacao_raw <- read_sheet(
-  ss    = url_dados_convenios_educacao,
-  sheet = "PAINEL COM REPASSE",
-  skip  = 4
-) %>%
+path_conv_edu_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "convenios_educacao.xlsx")
+s3_ensure_path(path_conv_edu_xlsx)
+dados_convenios_educacao_raw <- readxl::read_excel(path = path_conv_edu_xlsx, sheet = "PAINEL COM REPASSE", skip = 4) %>%
   clean_names() %>%
   filter(!is.na(municipio))
 
@@ -205,30 +212,37 @@ dados_convenios_educacao <- dados_convenios_educacao_raw %>%
     subacao = subacao
   )
 
-url_dados_onibus <- "https://docs.google.com/spreadsheets/d/1ddJpe3vTVUoIGNThNNE5lSS3tJ6K5upTmMLiTrsSqtc/edit?gid=41250456#gid=41250456"
+path_onibus_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "onibus_escolar.xlsx")
+s3_ensure_path(path_onibus_xlsx)
 
-df_onibus <- read_sheet(
-  ss    = url_dados_onibus,
+df_onibus <- readxl::read_excel(
+  path  = path_onibus_xlsx,
   sheet = "Ônibus"
 ) %>%
   janitor::clean_names()
 
 df_transporte_final <- df_onibus %>%
   mutate(
-    # 1. Limpeza do Valor (R$ 485.000,00 -> 485000.00)
-    valor_limpo = valor_veiculo %>%
-      stringr::str_remove_all("R\\$\\s*") %>%
-      stringr::str_replace_all("\\.", "") %>%
-      stringr::str_replace(",", ".") %>%
-      as.numeric()
+    # 1. Limpeza do Valor (aceita numérico do Excel ou texto "R$ 485.000,00")
+    valor_limpo = if (is.numeric(valor_veiculo)) {
+      as.numeric(valor_veiculo)
+    } else {
+      valor_veiculo %>%
+        as.character() %>%
+        stringr::str_remove_all("R\\$\\s*") %>%
+        stringr::str_replace_all("\\.", "") %>%
+        stringr::str_replace(",", ".") %>%
+        as.numeric()
+    }
   ) %>%
   # 2. Agrupar por Município e RD
-  group_by(
-    cod_ibge = codigo_ibge
+  mutate(
+    cod_ibge = stringr::str_remove(stringr::str_trim(as.character(codigo_ibge)), "\\.0$")
   ) %>%
   filter(
-    !is.na(codigo_ibge)
+    !is.na(cod_ibge) & cod_ibge != ""
   ) %>%
+  group_by(cod_ibge) %>%
   summarise(
     qtd_onibus  = sum(stringr::str_detect(tipo_de_veiculo, stringr::regex("ÔNIBUS", ignore_case = TRUE)), na.rm = TRUE),
     qtd_vans    = sum(stringr::str_detect(tipo_de_veiculo, stringr::regex("VAN", ignore_case = TRUE)), na.rm = TRUE),
@@ -237,6 +251,7 @@ df_transporte_final <- df_onibus %>%
   ) %>%
   # 3. Criar a coluna 'produto' no padrão para o Regex do JS pescar
   mutate(
+    cod_ibge = as.character(cod_ibge),
     produto = case_when(
       qtd_onibus > 0 & qtd_vans > 0 ~ paste0(qtd_onibus, " ônibus e ", qtd_vans, " vans"),
       qtd_onibus > 0                ~ paste0(qtd_onibus, " ônibus"),
@@ -247,8 +262,11 @@ df_transporte_final <- df_onibus %>%
   left_join(
     shp_pe_mun_limites %>%
       st_drop_geometry() %>%
-      select(ibge7, municipio, regiao_de_desenvolvimento) %>%
-      mutate(ibge7 = as.integer(ibge7)),
+      transmute(
+        ibge7 = as.character(stringr::str_remove(stringr::str_trim(as.character(ibge7)), "\\.0$")),
+        municipio,
+        regiao_de_desenvolvimento
+      ),
     by = c('cod_ibge' = 'ibge7')
   ) %>%
   mutate(
@@ -296,3 +314,14 @@ jsonlite::write_json(
 )
 
 cli_alert_success("Convênios da Educação (SEE) processados com sucesso ({nrow(dados_convenios_educacao)} registros).")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - CADASTRO ÚNICO (MDS / SAGICAD / DADOS ABERTOS)
 # ==============================================================================
@@ -165,15 +174,12 @@ df_cadunico_tratado <- df_cadunico_bruto %>%
 # Conforme solicitado: 'C:\dados\dados brutos\aurora\cadunico'
 raw_pqt_path <- file.path(dir_raw_cadunico, "cadunico_familias_faixa_renda_consolidado.parquet")
 raw_csv_path <- file.path(dir_raw_cadunico, "cadunico_familias_faixa_renda_consolidado.csv")
-raw_rds_path <- file.path(dir_raw_cadunico, "cadunico_familias_faixa_renda_consolidado.rds")
 
 arrow::write_parquet(df_cadunico_tratado, raw_pqt_path)
 readr::write_csv(df_cadunico_tratado, raw_csv_path)
-saveRDS(df_cadunico_tratado, raw_rds_path)
 
 cat(glue("💾 [Raw/Bruto] Salvo Parquet: {raw_pqt_path} ({nrow(df_cadunico_tratado)} linhas)\n"))
 cat(glue("💾 [Raw/Bruto] Salvo CSV:     {raw_csv_path}\n"))
-cat(glue("💾 [Raw/Bruto] Salvo RDS:     {raw_rds_path}\n"))
 
 # 7. Gravação na Camada Curada (Ouro / Parquet) --------------------------------
 # Brasil Completo
@@ -190,3 +196,15 @@ arrow::write_parquet(df_cadunico_pe, out_pe_path)
 cat(glue("💾 [Ouro/PE]   Salvo Curado Pernambuco: {out_pe_path} ({nrow(df_cadunico_pe)} linhas)\n"))
 
 cat("✅ [CadÚnico] Pipeline finalizado com sucesso!\n")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

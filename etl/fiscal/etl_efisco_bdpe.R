@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # pacotes ----
 library(arrow)
 library(BigDataPE)
@@ -66,14 +75,14 @@ contratos_bdpe <- tryCatch(
     
     cli::cli_alert_warning("Carregando versão local de backup em {.path data/efisco/contratos_bdpe.rds}...")
     
-    readRDS("data/efisco/contratos_bdpe.rds")
+    readRDS(file.path(DIR_RAW_AURORA, "efisco/contratos_bdpe.rds"))
   }
 )
 
 contratos_bdpe %>% glimpse()
 
 contratos_bdpe %>% 
-  write_rds('data/efisco/contratos_bdpe.rds')
+  write_rds(file.path(DIR_RAW_AURORA, "efisco/contratos_bdpe.rds"))
 
 ## empenhos ----
 empenhos_bdpe <- tryCatch(
@@ -96,12 +105,12 @@ empenhos_bdpe <- tryCatch(
     
     cli::cli_alert_warning("Carregando versão local de backup em {.path data/efisco/empenhos_bdpe.rds}...")
     
-    readRDS("data/efisco/empenhos_bdpe.rds")
+    readRDS(file.path(DIR_RAW_AURORA, "efisco/empenhos_bdpe.rds"))
   }
 )
 
 empenhos_bdpe %>% 
-  write_rds('data/efisco/empenhos_bdpe.rds')
+  write_rds(file.path(DIR_RAW_AURORA, "efisco/empenhos_bdpe.rds"))
 
 empenhos_bdpe %>% glimpse()
 
@@ -126,12 +135,12 @@ execucao_bdpe <- tryCatch(
     
     cli::cli_alert_warning("Carregando versão local de backup em {.path data/efisco/execucao_bdpe.rds}...")
     
-    readRDS("data/efisco/execucao_bdpe.rds")
+    readRDS(file.path(DIR_RAW_AURORA, "efisco/execucao_bdpe.rds"))
   }
 )
 
 execucao_bdpe %>% 
-  write_rds('data/efisco/execucao_bdpe.rds')
+  write_rds(file.path(DIR_RAW_AURORA, "efisco/execucao_bdpe.rds"))
 
 execucao_bdpe %>% glimpse()
 
@@ -142,7 +151,7 @@ walk(anos, function(ano_ref) {
   
   # Define o nome do arquivo baseado no ano
   nome_arquivo <- paste0("execucao_bdpe_", ano_ref, ".csv")
-  caminho_local <- file.path("data/efisco", nome_arquivo)
+  caminho_local <- file.path(DIR_RAW_AURORA, "efisco", nome_arquivo)
   
   # Filtra os dados e salva localmente
   execucao_bdpe %>%
@@ -162,7 +171,7 @@ walk(anos, function(ano_ref) {
 
 ## liquidação 2023-24 ----
 liquidacao_23_24_qs <- qs::qread(
-  'data/efisco/liquidacao_23_24.qs'
+  file.path(DIR_RAW_AURORA, "efisco/liquidacao_23_24.qs")
 )
 
 ## liquidação 2025 ----
@@ -176,11 +185,13 @@ liquidacao_23_24_qs %>% glimpse()
 liquidacao_2025_bdpe %>% count(ano_da_liquidacao, mes_da_liquidacao)
 
 # liquidacao_2025_bdpe %>% 
-#   write_rds('data/efisco/liquidacao_2025_bdpe.rds')
+#   write_rds(file.path(DIR_RAW_AURORA, "efisco/liquidacao_2025_bdpe.rds"))
 
 liquidacao_2025_bdpe %>% write_parquet('app_aurora_orcamento/data/liquidacao_2025_bdpe.parquet')
 
-liquidacao_2025_bdpe %>% write_parquet('data/efisco/liquidacao_2025_bdpe.parquet')
+out_liq25_pq <- file.path(DIR_RAW_AURORA, "efisco/liquidacao_2025_bdpe.parquet")
+liquidacao_2025_bdpe %>% write_parquet(out_liq25_pq)
+with_garage_tunnel({ s3_sync_up(out_liq25_pq) })
 
 # transformar ----
 ## contratos ----
@@ -476,3 +487,14 @@ message("Upload concluído com sucesso!")
 # --- 4. Desconectar ---
 ssh_disconnect(session)
 
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

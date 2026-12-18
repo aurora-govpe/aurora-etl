@@ -23,27 +23,32 @@ if (file.exists("R/paths.R")) {
   source("etl/paths.R")
 }
 
-
-# setup ----
-## google ----
-drive_auth(path = file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))
-
-id_arquivo_gastos <- "1tQrprso7WxV-g7ITUv2QQFWNil4ORKcWh5ZTNAq-M9w" 
-
-#caminho_local_gastos <- "data/planilha_temporaria.xlsm"
-caminho_local_gastos <- file.path(DIR_RAW_AURORA, "planilha_temporaria.xlsx")
-
-# 3. Fazer o download do arquivo
-drive_download(
-  file = as_id(id_arquivo_gastos),
-  path = caminho_local_gastos,
-  overwrite = TRUE
-)
+if (file.exists("R/garage_s3.R")) {
+  source("R/garage_s3.R")
+} else if (file.exists("../R/garage_s3.R")) {
+  source("../R/garage_s3.R")
+} else if (file.exists("../../R/garage_s3.R")) {
+  source("../../R/garage_s3.R")
+}
 
 # Fallbacks defensivos para execuções avulsas
 if (!exists("DIR_ETL"))        DIR_ETL        <- getwd()
 if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- file.path(DIR_ETL, "data")
 if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- file.path(DIR_ETL, "data")
+
+# setup ----
+caminho_local_gastos <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "fiscal", "liquidacao_gastos.xlsx")
+
+with_garage_tunnel({
+
+s3_ensure_local(caminho_local_gastos)
+purrr::walk(
+  c(
+    paste0("efisco/liquidacao_", 2020:2026, "_bdpe.parquet"),
+    "efisco/contratos/EF_CONTRATO_v4.csv"
+  ),
+  ~ s3_ensure_local(file.path(DIR_RAW_AURORA, .x))
+)
 
 
 # utils ----
@@ -200,10 +205,10 @@ liquidacao_bdpe <- liquidacao_2026_bdpe %>%
 
 liquidacao_bdpe %>% glimpse()
 
+out_liq_bdpe <- file.path(DIR_RAW_AURORA, 'efisco/liquidacao_bdpe.parquet')
 liquidacao_bdpe %>%
-  write_parquet(
-    file.path(DIR_RAW_AURORA, 'efisco/liquidacao_bdpe.parquet')
-  )
+  write_parquet(out_liq_bdpe)
+s3_sync_up(out_liq_bdpe)
 
 ## contratos ----
 dados_contratos <- read.csv2(
@@ -235,10 +240,10 @@ dados_contratos <- read.csv2(
 
 dados_contratos %>% glimpse()
 
+out_contratos_bdpe <- file.path(DIR_RAW_AURORA, 'efisco/contratos/contratos_bdpe.parquet')
 dados_contratos %>%
-  write_parquet(
-    file.path(DIR_RAW_AURORA, 'efisco/contratos/contratos_bdpe.parquet')
-  )
+  write_parquet(out_contratos_bdpe)
+s3_sync_up(out_contratos_bdpe)
 
 # dados_contratos %>% select(objeto_da_licitacao, objeto_curto) %>% View()
 # 
@@ -460,7 +465,19 @@ write_parquet(dim_despesa_gerencial, paste0(caminho_exportacao, "/parquet/dim_de
 write_parquet(fato_contratos, paste0(caminho_exportacao, "/parquet/fato_contratos.parquet"))
 write_parquet(fato_dashboard_agg, paste0(caminho_exportacao, "/parquet/fato_dashboard_agg.parquet"))
 
+purrr::walk(
+  c(
+    "dim_fornecedor.parquet", "dim_acao.parquet", "dim_contrato.parquet",
+    "dim_ugc.parquet", "dim_tema.parquet", "dim_fonte.parquet",
+    "dim_despesa_gerencial.parquet", "fato_contratos.parquet", "fato_dashboard_agg.parquet"
+  ),
+  ~ s3_sync_up(file.path(caminho_exportacao, "parquet", .x))
+)
+
+})
+
 # exportação para o google drive ----
+drive_auth(path = file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json"))
 
 # 1. Enviar a base "liquidacao_bdpe"
 arquivo_temp_liq <- tempfile(fileext = ".parquet")

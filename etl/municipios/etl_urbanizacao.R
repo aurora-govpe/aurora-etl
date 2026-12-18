@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT: etl_urbanizacao.R
 # ==============================================================================
@@ -174,11 +183,6 @@ caminho_local_pop_muni <- file.path(DIR_DADOS_AURORA_MUNI, "dados_urbanizacao_mu
 writexl::write_xlsx(dados_limpos, caminho_local_pop_muni)
 cli_alert_success("Arquivo local Excel gravado em: {.path {caminho_local_pop_muni}}")
 
-# --- Exportação RDS ---
-caminho_rds_pop_muni <- file.path(DIR_DADOS_AURORA_MUNI, "dados_urbanizacao_mun_pe.rds")
-readr::write_rds(dados_limpos, caminho_rds_pop_muni)
-cli_alert_success("Arquivo local RDS gravado em: {.path {caminho_rds_pop_muni}}")
-
 # --- Exportação Parquet ---
 dir_parquet <- file.path(DIR_DADOS_AURORA_MUNI, "parquet")
 if (!dir.exists(dir_parquet)) {
@@ -202,3 +206,15 @@ tryCatch({
 }, error = function(e) {
   cli_alert_danger("Falha ao gravar no Google Sheets: {.val {e$message}}")
 })
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

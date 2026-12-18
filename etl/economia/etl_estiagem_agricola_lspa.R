@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL: MONITORAMENTO DA ESTIAGEM AGRÍCOLA (LSPA + PAM - IBGE)
 # ==============================================================================
@@ -125,10 +134,10 @@ if (!is.null(res_lspa) && resp_status(res_lspa) == 200) {
   
   message("[OK] LSPA processado com sucesso: ", nrow(df_lspa), " registros mensais.")
   
-  # 1. Nível Prata: Salva em RDS e Excel em dados brutos
-  saveRDS(df_lspa, file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.rds"))
+  # 1. Nível Prata: Salva em Parquet e Excel em dados brutos
+  write_parquet(df_lspa, file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.parquet"))
   write_xlsx(df_lspa, file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.xlsx"))
-  message("  -> Salvo Prata: ", file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.rds / .xlsx"))
+  message("  -> Salvo Prata: ", file.path(dir_dest_prata, "lspa_pernambuco_serie_mensal.parquet / .xlsx"))
   
   # 2. Nível Ouro: Salva em Parquet no diretório central de parquets
   write_parquet(df_lspa, file.path(dir_dest_parquet, "lspa_pernambuco_serie_mensal.parquet"))
@@ -189,10 +198,10 @@ if (!is.null(res_pam) && resp_status(res_pam) == 200) {
   
   message("[OK] PAM Municipal processado: ", nrow(df_pam), " linhas (185 municípios).")
   
-  # 1. Nível Prata: Salva em RDS e Excel em dados brutos
-  saveRDS(df_pam, file.path(dir_dest_prata, "pam_municipios_pe_historico.rds"))
+  # 1. Nível Prata: Salva em Parquet e Excel em dados brutos
+  write_parquet(df_pam, file.path(dir_dest_prata, "pam_municipios_pe_historico.parquet"))
   write_xlsx(df_pam, file.path(dir_dest_prata, "pam_municipios_pe_historico.xlsx"))
-  message("  -> Salvo Prata: ", file.path(dir_dest_prata, "pam_municipios_pe_historico.rds / .xlsx"))
+  message("  -> Salvo Prata: ", file.path(dir_dest_prata, "pam_municipios_pe_historico.parquet / .xlsx"))
   
   # 2. Nível Ouro: Salva em Parquet no diretório central de parquets
   write_parquet(df_pam, file.path(dir_dest_parquet, "pam_municipios_pe_historico.parquet"))
@@ -218,3 +227,15 @@ if (!is.null(df_lspa)) {
 message("====================================================================")
 message("ETL Agrícola concluído com sucesso!")
 message("====================================================================")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

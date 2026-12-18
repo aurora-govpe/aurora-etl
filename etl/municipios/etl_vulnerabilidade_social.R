@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT: etl_vulnerabilidade_pe.R
 # Objetivo: Extração, tratamento e consolidação de indicadores de vulnerabilidade
@@ -182,38 +191,32 @@ df_agua_esgoto <- fread(caminho_esgoto, encoding = "Latin-1") %>%
 cli_alert_success("Indicador de esgotamento sanitário consolidado ({nrow(df_agua_esgoto)} registros).")
 
 # ------------------------------------------------------------------------------
-# 4. EXPORTAÇÃO LOCAL (CSV, RDS, PARQUET)
+# 4. EXPORTAÇÃO LOCAL (CSV, PARQUET)
 # ------------------------------------------------------------------------------
 # Definição dos caminhos locais
 path_local_cad_csv     <- file.path(DIR_OUT_AURORA, "indicador_cad_pessoas_pe.csv")
-path_local_cad_rds     <- file.path(DIR_OUT_AURORA, "indicador_cad_pessoas_pe.rds")
 path_local_cad_parquet <- file.path(dir_parquet_out, "indicador_cad_pessoas_pe.parquet")
 
 path_local_agua_csv     <- file.path(DIR_OUT_AURORA, "indicador_agua_pe.csv")
-path_local_agua_rds     <- file.path(DIR_OUT_AURORA, "indicador_agua_pe.rds")
 path_local_agua_parquet <- file.path(dir_parquet_out, "indicador_agua_pe.parquet")
 
 path_local_esgoto_csv     <- file.path(DIR_OUT_AURORA, "indicador_esgoto_pe.csv")
-path_local_esgoto_rds     <- file.path(DIR_OUT_AURORA, "indicador_esgoto_pe.rds")
 path_local_esgoto_parquet <- file.path(dir_parquet_out, "indicador_esgoto_pe.parquet")
 
 # Exportações Locais
 # CadÚnico
 write.csv(df_cad_pessoas_2, path_local_cad_csv, row.names = FALSE)
-readr::write_rds(df_cad_pessoas_2, path_local_cad_rds)
 arrow::write_parquet(df_cad_pessoas_2, path_local_cad_parquet)
 
 # Água
 write.csv(df_agua_rede, path_local_agua_csv, row.names = FALSE)
-readr::write_rds(df_agua_rede, path_local_agua_rds)
 arrow::write_parquet(df_agua_rede, path_local_agua_parquet)
 
 # Esgoto
 write.csv(df_agua_esgoto, path_local_esgoto_csv, row.names = FALSE)
-readr::write_rds(df_agua_esgoto, path_local_esgoto_rds)
 arrow::write_parquet(df_agua_esgoto, path_local_esgoto_parquet)
 
-cli_alert_success("Arquivos locais (CSV, RDS, Parquet) salvos em {.path {DIR_OUT_AURORA}}.")
+cli_alert_success("Arquivos locais (CSV, Parquet) salvos em {.path {DIR_OUT_AURORA}}.")
 
 # ------------------------------------------------------------------------------
 # 5. SINCRONIZAÇÃO NO GOOGLE DRIVE
@@ -249,3 +252,15 @@ upload_seguro(path_local_agua_parquet,   "indicador_agua_pe.parquet",        id_
 upload_seguro(path_local_esgoto_parquet, "indicador_esgoto_pe.parquet",      id_pasta_drive)
 
 cli_alert_success("Processo de ETL e sincronização finalizado com sucesso!")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

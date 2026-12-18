@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - PESQUISA MENSAL DE COMÉRCIO (PMC - IBGE / SIDRA)
 # ==============================================================================
@@ -90,17 +99,17 @@ if (nrow(df_pmc_bruto) == 0) {
   warning("⚠️ Não foi possível obter novos dados da PMC. Mantendo base anterior se existir.")
 } else {
   # 3. Gravação da Camada Bruta (Geral e Subpasta Textil) -----------------------
-  arquivo_raw_rds <- file.path(dir_raw_econ, "pmc_comercio_bruto.rds")
-  saveRDS(df_pmc_bruto, arquivo_raw_rds)
-  cat(glue::glue("💾 [Prata] Arquivo geral salvo em: {arquivo_raw_rds} ({nrow(df_pmc_bruto)} linhas)\n"))
+  arquivo_raw_pqt <- file.path(dir_raw_econ, "pmc_comercio_bruto.parquet")
+  arrow::write_parquet(df_pmc_bruto, arquivo_raw_pqt)
+  cat(glue::glue("💾 [Prata] Arquivo geral salvo em: {arquivo_raw_pqt} ({nrow(df_pmc_bruto)} linhas)\n"))
   
   # Filtro e gravação na subpasta textil
   df_pmc_textil_bruto <- df_pmc_bruto %>%
     filter(str_detect(`Atividades`, regex("tecido|vestu|calçado|calcado", ignore_case = TRUE)))
   
-  arquivo_textil_rds <- file.path(dir_raw_textil, "pmc_comercio_textil_bruto.rds")
-  saveRDS(df_pmc_textil_bruto, arquivo_textil_rds)
-  cat(glue::glue("💾 [Prata - Têxtil] Arquivo salvo em: {arquivo_textil_rds} ({nrow(df_pmc_textil_bruto)} linhas)\n"))
+  arquivo_textil_pqt <- file.path(dir_raw_textil, "pmc_comercio_textil_bruto.parquet")
+  arrow::write_parquet(df_pmc_textil_bruto, arquivo_textil_pqt)
+  cat(glue::glue("💾 [Prata - Têxtil] Arquivo salvo em: {arquivo_textil_pqt} ({nrow(df_pmc_textil_bruto)} linhas)\n"))
   
   # 4. Tratamento e Segmentação Setorial (Camada Ouro) -------------------------
   df_pmc_ouro <- df_pmc_bruto %>%
@@ -152,3 +161,15 @@ if (nrow(df_pmc_bruto) == 0) {
 }
 
 cat("✅ [PMC] Pipeline finalizado com sucesso!\n")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

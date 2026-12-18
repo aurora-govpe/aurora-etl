@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT 03: TRATAMENTO E PROCESSAMENTO DE DADOS - IPA E SEPE
 # Objetivo: Download e estruturação das bases de metas do IPA (download via 
@@ -86,10 +95,9 @@ if (file.exists(googlesheets_token_path)) {
 url_dados_sepe <- "https://docs.google.com/spreadsheets/d/13vwP-s5nAje9ZAI4TSYKliBWry1-HE8_taKYjtx3la8/edit?gid=2004918492#gid=2004918492"
 
 # 2.2 Importação da Planilha Google Sheets
-df_sepe_raw <- read_sheet(
-  ss    = url_dados_sepe,
-  sheet = "Carteira SEPE-CEHAB"
-) %>%
+path_sepe_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "sepe.xlsx")
+s3_ensure_path(path_sepe_xlsx)
+df_sepe_raw <- readxl::read_excel(path = path_sepe_xlsx, sheet = "Carteira SEPE-CEHAB") %>%
   clean_names()
 
 # 2.3 Tratamento e Normalização das Informações
@@ -168,3 +176,14 @@ df_sepe <- df_sepe_raw %>%
 
 cli_alert_success("Dados da SEPE processados com sucesso ({nrow(df_sepe)} registros).")
 glimpse(df_sepe)
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_
+    ),
+    since = .garage_t0
+  )
+}
