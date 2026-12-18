@@ -2,7 +2,35 @@
 
 Todas as mudanças relevantes deste repositório passam a ser registradas neste arquivo.
 
-## [Não lançado] — Branch `feat/migracao-garage-s3` (2026-12-11)
+## [Não lançado] — Regionalização da Execução Orçamentária (2026-12-17 a 2026-12-18)
+
+### Alterado
+- **`etl/fiscal/etl_execucao_regionalizada.R`**:
+  - **Filtros de limpeza:** exclusão de UGs fora do Executivo Estadual / encargos (`ALEPE`, `DPPE`, `ENCARGOS-SAD`, `ENCARGOS-SARE`, `ENCARGOS-SEFAZ`, `FUNAFIN`, `MPPE`, `TJPE`, `TCE`, `TCE-PE`, `TCPE`), remoção de credores de diárias/folha (`DIARIAS DE SERVIDOR`, `DIÁRIAS DE SERVIDOR`, `PESSOAL RELACIONADO EM FOLHA DE PAGAMENTO`) e exclusão da modalidade `90` com `is_credor_municipal == TRUE`.
+  - **Atribuição por sede do CNPJ + ótica econômica:** `cod_ibge_municipio_repasse`/`municipio_repasse` passam a receber a localização do CNPJ em todas as modalidades não sobrescritas, e `efisco_bridge_convenio_credor.parquet` passa a exportar `cod_ibge_credor`, `municipio_credor`, `uf_credor` e `origem_estabelecimento` (`"PE"`, `"Fora de PE"`, `"Não identificado"`).
+  - **Regionalizações qualificadas na modalidade `90` e De-Para por Ação:**
+    - UGs hospitalares: `HAM`, `HBL`, `HGV`, `HOF`, `HR` → Recife (`2611606`); `HRA` → Caruaru (`2604106`).
+    - De-Para incremental (`de_para_tricentenario_acoes.xlsx`): regionaliza subações do Hospital do Tricentenário (raiz CNPJ `10583920`) para os hospitais/UPAs reais quando `municipio_real` está preenchido (`De-Para Ação/Credor`), mantendo linhas vazias/`"-"` na regra geral e catalogando novas subações automaticamente.
+    - Ação `4731-2335` (Mães de Pernambuco): rateio proporcional anual via `maes_raw.parquet` (`periodicidade == "a"`, fallback `"p"`).
+    - UG `CTM`: rateio proporcional pela matriz O-D VEM (`od_municipios.parquet`, Critério A — demanda pura ponderada por `tipo_dia` `21/4/5` e alocação 50/50 Origem–Destino nos 15 municípios atendidos), com validações *fail-fast* de soma dos índices (`1.0 ± 1e-6`) e conservação do gasto total (`± 0,01`).
+    - Ação `4094-0348` (Chapéu de Palha): rateio proporcional para todos os anos (`2020–2026`) via `df_pcp.parquet` (82 municípios, edição 2026 como proxy), com validações *fail-fast* (`1.0 ± 1e-6` e `± 0,01`).
+  - **Controle para a aplicação:** adicionadas `is_regionalizado` (`1L`/`0L`) e `criterio_regionalizacao` em `efisco_bridge_convenio_credor.parquet`.
+- **Documentação:** criado [`.antigravity/knowledge/aurora-etl_contexto_execucao_regionalizada.md`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/.antigravity/knowledge/aurora-etl_contexto_execucao_regionalizada.md) e atualizada a documentação no [`README.md`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/README.md).
+- **Execução e QA:** pipeline executado via `R-4.4.0` (`efisco_liquidacao_convenios.parquet`: 1.366.107 linhas; `efisco_dim_credor_convenios.parquet`: 71.014 linhas; `efisco_bridge_convenio_credor.parquet`: 322.827 linhas, 0 `NA`/`Inf` em `valor_liquido_le_2`).
+
+## [Não lançado] — Branch `feat/migracao-garage-s3` (2026-12-12 a 2026-12-13)
+
+### Adicionado (Desenvolvimento Regional, Governança e Handoff)
+- **`etl/economia/etl_economia_regional_rd.R`**: novo pipeline aditivo de economia regional por Região de Desenvolvimento (12 RDs de PE, RAIS 2015–2025 via BigQuery, CNAE 2.0 2 dígitos, IPCA base 2026, referências PE e BR), gerando `df_base_rd_setor.parquet` (26.895 linhas), `df_ql_rd.parquet` (17.930 linhas), `df_hhi_rd.parquet` (132 linhas) e `df_shift_share_rd.parquet` (50.624 linhas, janelas móveis `2a`–`5a` com identidade contábil validada).
+- **`AGENTS.md`**: guia operacional consolidando regras de stack (R para ETLs, Python para RPAs), caminhos dinâmicos (`R/paths.R`), integração obrigatória com Garage S3 (`R/garage_s3.R` / `Python/garage_s3.py`), aditividade e padrão de arquivos de auditoria em `audit/`.
+- **`audit/audit_desenvolvimento_regional_20261213_1142.md`**: auditoria completa de cobertura e lacunas para o diagnóstico dinâmico de Desenvolvimento Regional (Blocos A e B).
+- **Contrato de Handoff (`C:\dados\aurora\json\catalogo_dados_des_reg.json` e `docs/catalogo_dados_des_reg.md`)**: catálogo v1.0.0 listando indicadores prontos/parciais utilizáveis, regras de agregação por RD, limitações metodológicas, lacunas conhecidas e backlog da v2.
+
+### Alterado (Padronização S3 e Limpeza da Raiz)
+- **Conformidade Garage S3 (`124/124` scripts R em `etl/`)**: adicionados `s3_ensure_path()` em `etl/economia/etl_economia_regional_rd.R`, blocos `# --- Garage S3 Setup ---` e `# --- Garage S3 Sync ---` em `etl/fiscal/etl_gtv_ckan.R` e `etl/fiscal/etl_cota_icms.R`.
+- **Limpeza da raiz do projeto (`3dbb33a`)**: pastas residuais (`app_aurora_fiscal/`, `app_aurora_municipios/`) e arquivos soltos/temporários movidos para `_legado/`, mantendo `.RData` e `.Rhistory` na raiz e removendo `Rplots.pdf` do rastreamento Git.
+
+## [Migração Garage S3] — Branch `feat/migracao-garage-s3` (2026-12-11)
 
 ### Adicionado
 - **`Python/garage_s3.py`**: módulo zero-dependências (stdlib + SigV4 + túnel SSH automático + leitura automática do `.Renviron` + `allow_offline = TRUE` + `enable_auto_sync()`) para integrar scripts Python ao Garage S3.
