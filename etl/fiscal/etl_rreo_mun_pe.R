@@ -49,7 +49,10 @@ bimestre_atual     <- descobrir_ultimo_periodo(ano_atual, "RREO")
 quadrimestre_atual <- descobrir_ultimo_periodo(ano_atual, "RGF")
 
 # caminhos e pastas ----
-base_dir_aurora <- "C:/dados/aurora"
+if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("../R/paths.R")) source("../R/paths.R") else if (file.exists("etl/paths.R")) source("etl/paths.R")
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+
+base_dir_aurora <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora"
 
 obter_pasta_tipo <- function(tipo) {
   pasta <- file.path(base_dir_aurora, tipo)
@@ -59,24 +62,28 @@ obter_pasta_tipo <- function(tipo) {
   return(pasta)
 }
 
-dir_rds  <- obter_pasta_tipo("rds")
-dir_csv  <- obter_pasta_tipo("csv")
-dir_json <- obter_pasta_tipo("json")
+dir_parquet <- obter_pasta_tipo("parquet")
+dir_json    <- obter_pasta_tipo("json")
 
-# Pastas locais de apoio
-dir.create("data", showWarnings = FALSE, recursive = TRUE)
-dir.create("app_aurora_municipios/data", showWarnings = FALSE, recursive = TRUE)
-dir.create("app_aurora_fiscal/data", showWarnings = FALSE, recursive = TRUE)
-
-# Cache bruto em C:/dados/aurora/rds
-caminho_cache_raw <- file.path(dir_rds, "raw_siconfi_cache_mun.rds")
+# Cache bruto em C:/dados/aurora/parquet/siconfi_cache_mun
+dir_cache_raw <- file.path(dir_parquet, "siconfi_cache_mun")
+dir.create(dir_cache_raw, showWarnings = FALSE, recursive = TRUE)
+chaves_cache <- c("rreo_1", "rreo_2", "rreo_3", "rreo_9", "rreo_14", "rgf_06")
 
 # 1. Carregar Cache Local (se existir) ----
-if (file.exists(caminho_cache_raw)) {
-  cache_raw <- readRDS(caminho_cache_raw)
-  cat("-> Cache histórico carregado com sucesso!\n")
+cache_raw <- setNames(vector("list", length(chaves_cache)), chaves_cache)
+with_garage_tunnel({
+  for (k in chaves_cache) {
+    arq_k <- file.path(dir_cache_raw, paste0(k, ".parquet"))
+    try(s3_ensure_local(arq_k), silent = TRUE)
+    if (file.exists(arq_k)) {
+      cache_raw[[k]] <- arrow::read_parquet(arq_k, mmap = FALSE)
+    }
+  }
+})
+if (any(vapply(cache_raw, Negate(is.null), logical(1)))) {
+  cat("-> Cache histórico Parquet carregado com sucesso!\n")
 } else {
-  cache_raw <- list(rreo_1 = NULL, rreo_2 = NULL, rreo_3 = NULL, rreo_9 = NULL, rreo_14 = NULL, rgf_06 = NULL)
   cat("-> Nenhum cache encontrado. Uma carga completa será feita nesta primeira execução.\n")
 }
 
@@ -211,9 +218,16 @@ cache_raw$rreo_9  <- baixar_rreo_incremental_mun(params_rreo_9_alvo, "RREO-Anexo
 cache_raw$rreo_14 <- baixar_rreo_incremental_mun(params_rreo_alvo, "RREO-Anexo 14", cache_raw$rreo_14, forcar_redownload_atual)
 cache_raw$rgf_06  <- baixar_rgf_incremental_mun(params_rgf_alvo, cache_raw$rgf_06, forcar_redownload_atual)
 
-# Salva o cache bruto em C:/dados/aurora/rds/
-saveRDS(cache_raw, caminho_cache_raw)
-cat("-> Cache de dados brutos atualizado e salvo em:", caminho_cache_raw, "\n")
+# Salva o cache bruto em C:/dados/aurora/parquet/siconfi_cache_mun/
+arqs_cache_salvos <- character()
+for (k in chaves_cache) {
+  if (is.data.frame(cache_raw[[k]]) && nrow(cache_raw[[k]]) > 0) {
+    arq_k <- file.path(dir_cache_raw, paste0(k, ".parquet"))
+    arrow::write_parquet(cache_raw[[k]], arq_k, compression = "snappy")
+    arqs_cache_salvos <- c(arqs_cache_salvos, arq_k)
+  }
+}
+cat("-> Cache de dados brutos atualizado e salvo em Parquet:", dir_cache_raw, "\n")
 
 # 5. Processamento dos Indicadores ----
 cat("\n--- Processando Indicadores do Painel ---\n")
@@ -440,20 +454,14 @@ objeto_pronto_api <- list(
   )
 )
 
-# 6. Salvar Arquivos Finais em C:/dados/aurora/{rds, csv, json} ----
+# 6. Salvar Arquivos Finais em C:/dados/aurora/{parquet, json} ----
 cat("\n--- Salvando Arquivos Locais em C:/dados/aurora ---\n")
 
-# RDS
-caminho_rds_painel <- file.path(dir_rds, "base_painel_mun.rds")
-caminho_rds_pop    <- file.path(dir_rds, "populacao_mun.rds")
-saveRDS(objeto_pronto_api, caminho_rds_painel)
-saveRDS(populacao_tratada, caminho_rds_pop)
-
-# CSV
-caminho_csv_painel <- file.path(dir_csv, "base_painel_mun.csv")
-caminho_csv_pop    <- file.path(dir_csv, "populacao_mun.csv")
-write.csv2(base_painel, caminho_csv_painel, row.names = FALSE)
-write.csv2(populacao_tratada, caminho_csv_pop, row.names = FALSE)
+# Parquet
+caminho_parquet_painel <- file.path(dir_parquet, "base_painel_mun.parquet")
+caminho_parquet_pop    <- file.path(dir_parquet, "populacao_mun.parquet")
+arrow::write_parquet(base_painel, caminho_parquet_painel, compression = "snappy")
+arrow::write_parquet(populacao_tratada, caminho_parquet_pop, compression = "snappy")
 
 # JSON
 caminho_json_painel <- file.path(dir_json, "base_painel_mun.json")
@@ -461,19 +469,22 @@ caminho_json_pop    <- file.path(dir_json, "populacao_mun.json")
 jsonlite::write_json(objeto_pronto_api, caminho_json_painel, pretty = TRUE, auto_unbox = TRUE)
 jsonlite::write_json(populacao_tratada, caminho_json_pop, pretty = TRUE, auto_unbox = TRUE)
 
-# Cópias para pastas de apps legadas (opcional, mantendo compatibilidade)
-saveRDS(populacao_tratada, 'app_aurora_municipios/data/populacao_mun.rds')
-saveRDS(objeto_pronto_api, 'app_aurora_municipios/data/base_painel_mun.rds')
-write.csv2(base_painel, 'app_aurora_municipios/data/base_painel_mun.csv', row.names = FALSE)
-
-saveRDS(populacao_tratada, 'app_aurora_fiscal/data/populacao_mun.rds')
-saveRDS(objeto_pronto_api, 'app_aurora_fiscal/data/base_painel_mun.rds')
-write.csv2(base_painel, 'app_aurora_fiscal/data/base_painel_mun.csv', row.names = FALSE)
-
 cat("-> Arquivos salvos com sucesso:\n")
-cat("   - RDS :", caminho_rds_painel, "\n")
-cat("   - CSV :", caminho_csv_painel, "\n")
-cat("   - JSON:", caminho_json_painel, "\n")
+cat("   - Parquet:", caminho_parquet_painel, "\n")
+cat("   - JSON   :", caminho_json_painel, "\n")
+
+with_garage_tunnel({
+  purrr::walk(
+    c(
+      as.list(arqs_cache_salvos),
+      list(
+        caminho_parquet_painel, caminho_parquet_pop,
+        caminho_json_painel, caminho_json_pop
+      )
+    ),
+    ~ if (file.exists(.x)) s3_sync_up(.x)
+  )
+})
 
 # 7. Upload para o Google Drive ----
 cat("\n--- Realizando Upload no Google Drive ---\n")

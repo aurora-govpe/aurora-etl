@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - CRÉDITO E DEPÓSITOS MUNICIPAIS (ESTBAN / BANCO CENTRAL DO BRASIL)
 # ==============================================================================
@@ -101,7 +110,7 @@ if (is.null(df_estban_raw) || nrow(df_estban_raw) == 0) {
   cat(glue("📊 Registros brutos ESTBAN obtidos: {nrow(df_estban_raw)}\n"))
   
   # Salva camada bruta
-  saveRDS(df_estban_raw, file.path(dir_raw_econ, "estban_pe_bruto.rds"))
+  arrow::write_parquet(df_estban_raw, file.path(dir_raw_econ, "estban_pe_bruto.parquet"))
   
   # 5. Normalização e Mapeamento de Rubricas COSIF / Verbetes ------------------
   df_norm <- df_estban_raw %>% clean_names()
@@ -189,3 +198,15 @@ if (is.null(df_estban_raw) || nrow(df_estban_raw) == 0) {
 }
 
 cat("✅ [ESTBAN] Pipeline finalizado com sucesso!\n")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

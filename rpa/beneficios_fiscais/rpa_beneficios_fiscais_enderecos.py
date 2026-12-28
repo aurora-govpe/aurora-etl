@@ -1,3 +1,13 @@
+
+# --- Garage S3 Setup ---
+import pathlib as _p, sys as _s
+for _parent in _p.Path(__file__).resolve().parents:
+    if (_parent / "Python" / "garage_s3.py").is_file():
+        _s.path.insert(0, str(_parent / "Python"))
+        from garage_s3 import enable_auto_sync as _enable_auto_sync
+        _enable_auto_sync()
+        break
+
 import csv
 import json
 import time

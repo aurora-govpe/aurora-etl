@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 library(tidyverse)
 library(furrr)
 library(sf)
@@ -14,10 +23,22 @@ if (file.exists("R/paths.R")) source("R/paths.R") else if (file.exists("paths.R"
 
 palheta <- MetBrewer::met.brewer("Peru1", n=100, type = "continuous")
 
-contratos_plug <- read_rds(file.path(DIR_RAW_MULUNGU, "contratos_plug.rds"))
-financeiro_plug <- read_rds(file.path(DIR_RAW_MULUNGU, "financeiro_plug.rds"))
+contratos_plug <- if (file.exists(file.path(DIR_RAW_MULUNGU, "contratos_plug.parquet"))) {
+  arrow::read_parquet(file.path(DIR_RAW_MULUNGU, "contratos_plug.parquet"), mmap = FALSE)
+} else {
+  read_rds(file.path(DIR_RAW_MULUNGU, "contratos_plug.rds"))
+}
+financeiro_plug <- if (file.exists(file.path(DIR_RAW_MULUNGU, "financeiro_plug.parquet"))) {
+  arrow::read_parquet(file.path(DIR_RAW_MULUNGU, "financeiro_plug.parquet"), mmap = FALSE)
+} else {
+  read_rds(file.path(DIR_RAW_MULUNGU, "financeiro_plug.rds"))
+}
 dicionario_sre <- read_rds(file.path(DIR_RAW_MULUNGU, "dicionario_sre.rds")) 
-obras_notion <- read_rds(file.path(DIR_RAW_MULUNGU, "obras_notion.rds"))
+obras_notion <- if (file.exists(file.path(DIR_RAW_MULUNGU, "obras_notion.parquet"))) {
+  arrow::read_parquet(file.path(DIR_RAW_MULUNGU, "obras_notion.parquet"), mmap = FALSE)
+} else {
+  read_rds(file.path(DIR_RAW_MULUNGU, "obras_notion.rds"))
+}
 
 contratos_plug_enriquecidos <- contratos_plug %>% 
   left_join(
@@ -864,14 +885,20 @@ fracoes_obras_municipio_resumo <-  full_join(
 
 ################### BASE AURORA ##################
 
-caminho_pe_sf <- if (file.exists(file.path(DIR_OUT_AURORA, "pernambuco_sf.rds"))) {
+caminho_pe_sf <- if (file.exists(file.path(DIR_OUT_AURORA, "df_demografia_pe.geojson"))) {
+  file.path(DIR_OUT_AURORA, "df_demografia_pe.geojson")
+} else if (file.exists(file.path(DIR_OUT_AURORA, "pernambuco_sf.rds"))) {
   file.path(DIR_OUT_AURORA, "pernambuco_sf.rds")
 } else if (file.exists(file.path(DIR_MULUNGU, "pernambuco_sf.rds"))) {
   file.path(DIR_MULUNGU, "pernambuco_sf.rds")
 } else {
   "../auroraprime/data/pernambuco_sf.rds"
 }
-pe_sf <- read_rds(caminho_pe_sf)
+pe_sf <- if (grepl("\\.geojson$", caminho_pe_sf, ignore.case = TRUE)) {
+  sf::st_read(caminho_pe_sf, quiet = TRUE)
+} else {
+  read_rds(caminho_pe_sf)
+}
 
 base_mulungu_aurora <- fracoes_obras_municipio %>%
   left_join(
@@ -950,10 +977,6 @@ rodovias_mulungu <- rodovias %>% left_join(
   select(nome, denom, sre, inicio, fim, ext, rev, sit, obra, pci, pci_cls, mun, rd, dro, geometry) 
   
 ##### Projetos Plug
-write_rds(obras_notion_enriquecido, file.path(DIR_RAW_MULUNGU, "obras_notion_enriquecido.rds")) # ok
-
-obras_notion_enriquecido <- read_rds(file.path(DIR_RAW_MULUNGU, "obras_notion_enriquecido.rds"))
-
 projetos_obras_lista <- obras_notion_enriquecido %>% pull(contrato_projeto_plug) %>% na.omit()
 
 tabela_ordem_plug <- obras_notion_enriquecido  %>% 
@@ -965,10 +988,6 @@ tabela_ordem_plug <- obras_notion_enriquecido  %>%
     tipo_notion == "contrato_supervisao_plug" ~ "Supervisão")) %>% 
   filter(!is.na(contrato_plug))
 
-tabela_ordem_plug %>% saveRDS(
-  file.path(DIR_MULUNGU, 'tabela_ordem_plug.rds')
-)
-
 sre_obras_lista <- obras_notion_enriquecido %>% 
   select(codigos_sre) %>% 
   filter(!is.na(codigos_sre)) %>%
@@ -977,7 +996,7 @@ sre_obras_lista <- obras_notion_enriquecido %>%
   mutate(codigos_sre = str_trim(codigos_sre)) %>% 
   pull(codigos_sre)
 
-contratos_plug_projetos <- read_rds(file.path(DIR_RAW_MULUNGU, "contratos_plug.rds")) %>% 
+contratos_plug_projetos <- contratos_plug %>% 
   filter(
     str_detect(contrato_tipo_plug, "Projeto"), 
     !is.na(codigos_sre), 
@@ -1135,71 +1154,69 @@ dir.create(file.path(DIR_MULUNGU, "parquet"), recursive = TRUE, showWarnings = F
 dir.create(file.path(DIR_MULUNGU, "geojson"), recursive = TRUE, showWarnings = FALSE)
 
 # 1. Base DER/Mulungu consumida pelo Aurora (etl_05_iniciativas_join.R)
-write_rds(base_mulungu_aurora, file.path(DIR_OUT_AURORA, "base_mulungu_aurora.rds"))
-write_rds(base_mulungu_aurora, file.path(DIR_RAW_AURORA, "base_mulungu_aurora.rds"))
 arrow::write_parquet(as.data.frame(base_mulungu_aurora), file.path(DIR_OUT_AURORA, "parquet/base_mulungu_aurora.parquet"))
 arrow::write_parquet(as.data.frame(base_mulungu_aurora), file.path(DIR_OUT_AURORA, "base_mulungu_aurora.parquet"))
 
 # Geometrias DER/Mulungu consumidas pelo Aurora
-write_rds(obras_notion_geometrias2, file.path(DIR_OUT_AURORA, "obras_notion_geometrias2.rds"))
 geojsonsf::sf_geojson(obras_notion_geometrias2) %>% write_lines(file.path(DIR_OUT_AURORA, "geojson/obras_notion_geometrias2.geojson"))
-
-write_rds(projetos_geometrias, file.path(DIR_OUT_AURORA, "projetos_geometrias.rds"))
 geojsonsf::sf_geojson(projetos_geometrias) %>% write_lines(file.path(DIR_OUT_AURORA, "geojson/projetos_geometrias.geojson"))
 
-# 2. Dados Tabulares do Mulungu (Parquet e RDS)
-write_rds(contratos_plug_enriquecidos, file.path(DIR_MULUNGU, "contratos_plug_enriquecidos.rds"))
+# 2. Dados Tabulares do Mulungu (Parquet)
 arrow::write_parquet(as.data.frame(contratos_plug_enriquecidos), file.path(DIR_MULUNGU, "contratos_plug_enriquecidos.parquet"))
 arrow::write_parquet(as.data.frame(contratos_plug_enriquecidos), file.path(DIR_MULUNGU, "parquet/contratos_plug_enriquecidos.parquet"))
 
-write_rds(obras_notion_enriquecido, file.path(DIR_MULUNGU, "obras_notion_enriquecido.rds"))
 arrow::write_parquet(as.data.frame(obras_notion_enriquecido), file.path(DIR_MULUNGU, "obras_notion_enriquecido.parquet"))
 arrow::write_parquet(as.data.frame(obras_notion_enriquecido), file.path(DIR_MULUNGU, "parquet/obras_notion_enriquecido.parquet"))
 
-write_rds(tabela_pe_na_estrada, file.path(DIR_MULUNGU, "tabela_pe_na_estrada.rds"))
 arrow::write_parquet(as.data.frame(tabela_pe_na_estrada), file.path(DIR_MULUNGU, "tabela_pe_na_estrada.parquet"))
 arrow::write_parquet(as.data.frame(tabela_pe_na_estrada), file.path(DIR_MULUNGU, "parquet/tabela_pe_na_estrada.parquet"))
 
-write_rds(tabela_timeline, file.path(DIR_MULUNGU, "tabela_timeline.rds"))
 arrow::write_parquet(as.data.frame(tabela_timeline), file.path(DIR_MULUNGU, "tabela_timeline.parquet"))
 arrow::write_parquet(as.data.frame(tabela_timeline), file.path(DIR_MULUNGU, "parquet/tabela_timeline.parquet"))
 
 if (exists("tabela_ordem_plug")) {
-  write_rds(tabela_ordem_plug, file.path(DIR_MULUNGU, "tabela_ordem_plug.rds"))
   arrow::write_parquet(as.data.frame(tabela_ordem_plug), file.path(DIR_MULUNGU, "tabela_ordem_plug.parquet"))
   arrow::write_parquet(as.data.frame(tabela_ordem_plug), file.path(DIR_MULUNGU, "parquet/tabela_ordem_plug.parquet"))
 }
 
-# 3. Geometrias do Mulungu (GeoJSON e RDS)
-write_rds(obras_notion_geometrias, file.path(DIR_MULUNGU, "obras_notion_geometrias.rds"))
+# 3. Geometrias do Mulungu (GeoJSON)
 geojsonsf::sf_geojson(obras_notion_geometrias) %>% write_lines(file.path(DIR_MULUNGU, "obras_notion_geometrias.geojson"))
 geojsonsf::sf_geojson(obras_notion_geometrias) %>% write_lines(file.path(DIR_MULUNGU, "geojson/obras_notion_geometrias.geojson"))
 
-write_rds(obras_notion_geometrias2, file.path(DIR_MULUNGU, "obras_notion_geometrias2.rds"))
 geojsonsf::sf_geojson(obras_notion_geometrias2) %>% write_lines(file.path(DIR_MULUNGU, "obras_notion_geometrias2.geojson"))
 geojsonsf::sf_geojson(obras_notion_geometrias2) %>% write_lines(file.path(DIR_MULUNGU, "geojson/obras_notion_geometrias2.geojson"))
 
-write_rds(projetos_geometrias, file.path(DIR_MULUNGU, "projetos_geometrias.rds"))
 geojsonsf::sf_geojson(projetos_geometrias) %>% write_lines(file.path(DIR_MULUNGU, "projetos_geometrias.geojson"))
 geojsonsf::sf_geojson(projetos_geometrias) %>% write_lines(file.path(DIR_MULUNGU, "geojson/projetos_geometrias.geojson"))
 
-write_rds(rodovias_mulungu, file.path(DIR_MULUNGU, "rodovias_mulungu.rds"))
 geojsonsf::sf_geojson(rodovias_mulungu) %>% write_lines(file.path(DIR_MULUNGU, "rodovias_mulungu.geojson"))
 geojsonsf::sf_geojson(rodovias_mulungu) %>% write_lines(file.path(DIR_MULUNGU, "geojson/rodovias_mulungu.geojson"))
 
-# 4. Objetos UI/Cards (listas Shiny mantidas em RDS)
-write_rds(tabela_cards, file.path(DIR_MULUNGU, "tabela_cards.rds"))
-write_rds(tabela_cards2, file.path(DIR_MULUNGU, "tabela_cards2.rds"))
+# 4. Objetos UI/Cards (JSON)
+jsonlite::write_json(tabela_cards,  file.path(DIR_MULUNGU, "tabela_cards.json"),  auto_unbox = TRUE)
+jsonlite::write_json(tabela_cards2, file.path(DIR_MULUNGU, "tabela_cards2.json"), auto_unbox = TRUE)
 
-# 5. Bases Raw/Intermediárias
-write_rds(contratos_plug_enriquecidos, file.path(DIR_RAW_MULUNGU, "contratos_plug_enriquecidos.rds"))
-write_rds(fracoes_obras_rd, file.path(DIR_RAW_MULUNGU, "fracoes_obras_rd.rds"))
-write_rds(fracoes_obras_municipio_resumo, file.path(DIR_RAW_MULUNGU, "fracoes_obras_municipio_resumo.rds"))
-write_rds(fracoes_obras_municipio, file.path(DIR_RAW_MULUNGU, "fracoes_obras_municipio.rds"))
+# 5. Bases Raw/Intermediárias (Parquet)
+arrow::write_parquet(as.data.frame(contratos_plug_enriquecidos),   file.path(DIR_RAW_MULUNGU, "contratos_plug_enriquecidos.parquet"))
+arrow::write_parquet(as.data.frame(fracoes_obras_rd),              file.path(DIR_RAW_MULUNGU, "fracoes_obras_rd.parquet"))
+arrow::write_parquet(as.data.frame(fracoes_obras_municipio_resumo),file.path(DIR_RAW_MULUNGU, "fracoes_obras_municipio_resumo.parquet"))
+arrow::write_parquet(as.data.frame(fracoes_obras_municipio),       file.path(DIR_RAW_MULUNGU, "fracoes_obras_municipio.parquet"))
 
 caminho_config <- file.path(DIR_MULUNGU, "config.yml")
 if (file.exists(caminho_config)) {
   config_file <- read_lines(caminho_config)
   config_file[4] <- glue::glue("  update: \"{ format(Sys.Date(), '%Y/%m/%d') }\"")
   write_lines(x = config_file, caminho_config, append = FALSE)
+}
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
 }

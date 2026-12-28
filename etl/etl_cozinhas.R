@@ -1,5 +1,13 @@
-# java options (obrigatoriamente na primeira linha) ----
-Sys.setenv(JAVA_HOME = "C:/Program Files/Eclipse Adoptium/jdk-21.0.5.11-hotspot") # Ajuste para a sua pasta instalada
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
+# java options (obrigatoriamente antes de carregar rJava) ----
 options(java.parameters = "-Xmx4g")
 
 # pacotes ----
@@ -36,9 +44,8 @@ mapa_pe_path   <- if (file.exists(file.path(dir_aurora, "mapa_pe.json"))) {
   file.path(dir_aurora, "mapa_pe.json")
 }
 
-out_rds_path     <- file.path(DIR_OUT_AURORA, "df_cozinhas.rds")
 out_parquet_path <- file.path(DIR_OUT_AURORA, "parquet/df_cozinhas.parquet")
-out_json_path    <- file.path(DIR_OUT_AURORA, "df_cozinhas.json")
+out_json_path    <- file.path(DIR_OUT_AURORA, "json", "df_cozinhas.json")
 
 # setup conexao trino ----
 config_path <- file.path(dir_aurora, "config.yml")
@@ -48,9 +55,19 @@ con <- NULL
 if (file.exists(config_path)) {
   tryCatch({
     config_bdpe <- config::get("bdpe", file = config_path)
+    jar_candidatos <- c(
+      file.path(DIR_RAW_AURORA, "trino-jdbc-468.jar"),
+      file.path(dir_aurora, "trino-jdbc-468.jar"),
+      file.path(DIR_RAW_AURORA, "trino-jdbc-453.jar"),
+      file.path(dir_aurora, "trino-jdbc-453.jar"),
+      "trino-jdbc-468.jar",
+      "trino-jdbc-453.jar"
+    )
+    jar_path <- jar_candidatos[file.exists(jar_candidatos)][1]
+    if (is.na(jar_path)) stop("Driver JDBC do Trino (trino-jdbc-468.jar / trino-jdbc-453.jar) não encontrado.")
     drv <- JDBC(
       driverClass = "io.trino.jdbc.TrinoDriver",
-      classPath   = file.path(dir_aurora, "trino-jdbc-468.jar")
+      classPath   = jar_path
     )
     url <- glue(
       "jdbc:trino://{config_bdpe$db_host}:{config_bdpe$db_port}?SSL=true&user={config_bdpe$db_user}&password={config_bdpe$db_pass}"
@@ -62,14 +79,20 @@ if (file.exists(config_path)) {
   })
 }
 
-# 1. extracao via sql (com fallback para rds local) ----
-p_shp_sf <- if (file.exists(file.path(DIR_RAW_AURORA, "pernambuco_sf.rds"))) {
+# 1. extracao via sql (com fallback para parquet local) ----
+p_shp_sf <- if (file.exists(file.path(DIR_OUT_AURORA, "df_demografia_pe.geojson"))) {
+  file.path(DIR_OUT_AURORA, "df_demografia_pe.geojson")
+} else if (file.exists(file.path(DIR_RAW_AURORA, "pernambuco_sf.rds"))) {
   file.path(DIR_RAW_AURORA, "pernambuco_sf.rds")
 } else {
   file.path(DIR_OUT_AURORA, "pernambuco_sf.rds")
 }
 
-shp_pe_mun_limites <- readRDS(p_shp_sf) %>% clean_names()
+shp_pe_mun_limites <- if (grepl("\\.geojson$", p_shp_sf, ignore.case = TRUE)) {
+  sf::st_read(p_shp_sf, quiet = TRUE) %>% clean_names()
+} else {
+  readRDS(p_shp_sf) %>% clean_names()
+}
 
 equipamentos_bdpe <- if (!is.null(con)) {
   tryCatch(
@@ -81,12 +104,12 @@ equipamentos_bdpe <- if (!is.null(con)) {
     },
     error = function(e) {
       cli::cli_alert_warning("Falha na consulta Trino ({e$message}). Carregando backup local...")
-      readRDS(out_rds_path)
+      arrow::read_parquet(out_parquet_path, mmap = FALSE)
     }
   )
 } else {
-  cli::cli_alert_info("Carregando base de cozinhas do backup local ({out_rds_path})...")
-  readRDS(out_rds_path)
+  cli::cli_alert_info("Carregando base de cozinhas do backup local ({out_parquet_path})...")
+  arrow::read_parquet(out_parquet_path, mmap = FALSE)
 }
 
 # 2. transformacao e padronizacao cadastral ----
@@ -190,7 +213,7 @@ df_cozinhas <- df_cozinhas %>%
   select(-any_of(c("endereco_limpo", "query_geocoding")))
 
 # 7. gravacao final e encerramento ----
-saveRDS(df_cozinhas, out_rds_path)
+dir.create(dirname(out_json_path), recursive = TRUE, showWarnings = FALSE)
 write_json(df_cozinhas, out_json_path, pretty = TRUE, auto_unbox = TRUE)
 if (dir.exists(dirname(out_parquet_path))) {
   arrow::write_parquet(df_cozinhas, out_parquet_path)
@@ -201,3 +224,15 @@ if (!is.null(con)) {
 }
 
 cli::cli_alert_success("ETL Cozinhas finalizado com sucesso!")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

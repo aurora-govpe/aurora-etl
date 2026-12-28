@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # ETL - GERAÇÃO DO MAPA E MALHA ESPACIAL DA REDE REGIC PE EXPANDIDA
 # Abrange os 185 municípios de Pernambuco + 214 municípios/arranjos externos
@@ -95,7 +104,6 @@ rede_sf <- rede_sf %>%
 # 5. Exportar Arquivos de Malha Espacial ---------------------------------------
 path_geojson <- file.path(dir_out, "geojson/rede_regic_municipios.geojson")
 path_parquet <- file.path(dir_out, "parquet/rede_regic_municipios.parquet")
-path_rds     <- file.path(dir_out, "rede_regic_municipios.rds")
 
 message("Gravando GeoJSON em: ", path_geojson)
 st_write(rede_sf, path_geojson, delete_dsn = TRUE, quiet = TRUE)
@@ -103,9 +111,6 @@ st_write(rede_sf, path_geojson, delete_dsn = TRUE, quiet = TRUE)
 message("Gravando Parquet tabular (com lon/lat) em: ", path_parquet)
 df_rede_tab <- st_drop_geometry(rede_sf)
 write_parquet(df_rede_tab, path_parquet, compression = "snappy")
-
-message("Gravando RDS espacial (objeto sf com geometrias) em: ", path_rds)
-saveRDS(rede_sf, path_rds)
 
 # 6. Atualizar Tabela de Fluxos com Coordenadas de Origem e Destino ------------
 path_fluxos <- file.path(dir_out, "parquet/regic_pe_fluxos.parquet")
@@ -147,3 +152,15 @@ if (file.exists(path_fluxos)) {
 }
 
 message(">>> ETL da malha geográfica da rede REGIC concluído com sucesso!")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

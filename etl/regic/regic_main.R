@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PAINEL DE DESENVOLVIMENTO REGIONAL - INTELIGÊNCIA LOGÍSTICA E TERRITORIAL
 # Baseado na metodologia REGIC 2018 (IBGE)
@@ -22,7 +31,7 @@ dir.create(pasta_destino, recursive = TRUE, showWarnings = FALSE)
 dir.create(file.path(DIR_OUT_AURORA, "parquet"), recursive = TRUE, showWarnings = FALSE)
 
 ind_parquet_path <- if (file.exists(file.path(DIR_OUT_AURORA, 'parquet/df_indicadores.parquet'))) file.path(DIR_OUT_AURORA, 'parquet/df_indicadores.parquet') else file.path(DIR_RAW_AURORA, 'indicadores/df_indicadores.parquet')
-df_indicadores_municipais <- arrow::read_parquet(ind_parquet_path)
+df_indicadores_municipais <- arrow::read_parquet(ind_parquet_path, mmap = FALSE)
 
 id_pasta <- "1frsM_iKvj-d01VWJHsQq3Hde7gaKyvJu"
 arquivos_alvo <- c(
@@ -31,7 +40,10 @@ arquivos_alvo <- c(
   "REGIC2018_Rotas_Brasil.xlsx"
 )
 
-# ---- 3. Download Iterativo ----
+# ---- 3. Download Iterativo (Local-First + Garage S3) ----
+for (arq_regic in file.path(pasta_destino, arquivos_alvo)) {
+  try(s3_ensure_path(arq_regic), silent = TRUE)
+}
 arquivos_faltantes <- arquivos_alvo[!file.exists(file.path(pasta_destino, arquivos_alvo))]
 if (length(arquivos_faltantes) > 0 && exists("auth_path") && file.exists(auth_path)) {
   arquivos_drive <- drive_ls(as_id(id_pasta))
@@ -47,14 +59,25 @@ if (length(arquivos_faltantes) > 0 && exists("auth_path") && file.exists(auth_pa
 # ---- 4. Ingestão e Tratamento ----
 
 # ---- 4.1. Vértices (PIB Atualizado e Centralidades) ----
+path_demo_pe <- file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet")
+if (exists("s3_ensure_path")) try(s3_ensure_path(path_demo_pe), silent = TRUE)
+df_depara_ibge <- arrow::read_parquet(path_demo_pe, mmap = FALSE) %>%
+  transmute(
+    ibge6    = str_pad(as.character(ibge6), 6, pad = "0"),
+    cod_ibge = str_pad(as.character(ibge7), 7, pad = "0")
+  ) %>%
+  distinct()
+
 df_pib_mun <- df_indicadores_municipais %>%
   filter(sigla_indicador == "pib_1000") %>%
   filter(ano == max(ano, na.rm = TRUE)) %>%
-  select(cod_ibge = cod_municipio, pib_novo = indicador) %>%
-  mutate(
-    cod_ibge = as.character(cod_ibge),
-    pib_novo = as.numeric(pib_novo)
-  )
+  transmute(
+    ibge6    = str_pad(as.character(cod_municipio), 6, pad = "0"),
+    pib_novo = as.numeric(indicador)
+  ) %>%
+  left_join(df_depara_ibge, by = "ibge6") %>%
+  filter(!is.na(cod_ibge)) %>%
+  select(cod_ibge, pib_novo)
 
 df_arranjos_pe <- tibble::tribble(
   ~cod_ibge, ~nome_mun, ~nome_arranjo, ~cod_arranjo,
@@ -233,6 +256,13 @@ painel_pe %>%
   head(15) %>%
   print()
 
+if (sum(!is.na(painel_pe$pib)) <= 150 ||
+    max(painel_pe$acessibilidade_from, na.rm = TRUE) <= 0 ||
+    any(is.nan(painel_pe$indice_acessibilidade_from)) ||
+    any(is.nan(painel_pe$indice_acessibilidade_to))) {
+  stop("Falha na validação de regic_pe_main: PIB ausente ou índices de acessibilidade inválidos/NaN.")
+}
+
 painel_pe %>%
   write.csv2(file.path(pasta_destino, 'regic_pe_main.csv'), row.names = FALSE)
 
@@ -326,3 +356,15 @@ df_redes_tematicas_pe %>%
   arrow::write_parquet(
     file.path(DIR_OUT_AURORA, 'parquet/regic_pe_fluxos.parquet')
   )
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

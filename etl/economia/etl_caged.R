@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - NOVO CAGED (MINISTÉRIO DO TRABALHO E EMPREGO)
 # ==============================================================================
@@ -122,9 +131,9 @@ if (is.null(dados_caged_pe) || nrow(dados_caged_pe) == 0) {
 } else {
   cat(glue::glue("📊 Registros brutos de movimentação carregados para PE: {nrow(dados_caged_pe)}\n"))
   
-  # Salva camada bruta em RDS (Geral e Recorte Têxtil)
-  saveRDS(dados_caged_pe, file.path(dir_raw_econ, "caged_pe_movimentacoes_bruto.rds"))
-  cat(glue::glue("💾 [Prata] Arquivo geral salvo: {file.path(dir_raw_econ, 'caged_pe_movimentacoes_bruto.rds')}\n"))
+  # Salva camada bruta em Parquet (Geral e Recorte Têxtil)
+  arrow::write_parquet(dados_caged_pe, file.path(dir_raw_econ, "caged_pe_movimentacoes_bruto.parquet"))
+  cat(glue::glue("💾 [Prata] Arquivo geral salvo: {file.path(dir_raw_econ, 'caged_pe_movimentacoes_bruto.parquet')}\n"))
 
   # Filtro e salvamento na subpasta textil
   cnae_clean <- str_pad(as.character(dados_caged_pe$subclasse), width = 7, side = "left", pad = "0")
@@ -132,8 +141,8 @@ if (is.null(dados_caged_pe) || nrow(dados_caged_pe) == 0) {
   mask_textil_raw <- cnae_div_raw %in% c("13", "14") | str_starts(cnae_clean, "478")
   dados_caged_textil <- dados_caged_pe[mask_textil_raw, ]
   
-  saveRDS(dados_caged_textil, file.path(dir_raw_textil, "caged_pe_textil_bruto.rds"))
-  cat(glue::glue("💾 [Prata - Têxtil] Salvo recorte têxtil: {file.path(dir_raw_textil, 'caged_pe_textil_bruto.rds')} ({nrow(dados_caged_textil)} linhas)\n"))
+  arrow::write_parquet(dados_caged_textil, file.path(dir_raw_textil, "caged_pe_textil_bruto.parquet"))
+  cat(glue::glue("💾 [Prata - Têxtil] Salvo recorte têxtil: {file.path(dir_raw_textil, 'caged_pe_textil_bruto.parquet')} ({nrow(dados_caged_textil)} linhas)\n"))
   
   # 5. Tratamento e Agregações Analíticas ---------------------------------------
   # Identifica divisão CNAE (primeiros 2 dígitos da subclasse)
@@ -201,3 +210,15 @@ if (is.null(dados_caged_pe) || nrow(dados_caged_pe) == 0) {
 }
 
 cat("✅ [CAGED] Pipeline finalizado com sucesso!\n")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

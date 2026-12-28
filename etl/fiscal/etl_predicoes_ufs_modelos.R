@@ -24,26 +24,28 @@ if (file.exists("R/paths.R")) {
   source("../paths.R")
 }
 
-caminho_coleta <- file.path("data", "raw_predicoes_ufs.rds")
-caminho_modelos_out <- file.path("data", "predicoes_modelos_ufs.rds")
-dir.create(dirname(caminho_modelos_out), showWarnings = FALSE, recursive = TRUE)
+if (file.exists("R/garage_s3.R")) source("R/garage_s3.R") else if (file.exists("../R/garage_s3.R")) source("../R/garage_s3.R") else if (file.exists("../../R/garage_s3.R")) source("../../R/garage_s3.R")
+
+dir_out_fiscal <- if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else "C:/dados/aurora"
+caminho_coleta_ufs  <- file.path(dir_out_fiscal, "parquet", "predicoes_ufs", "tabela_ufs.parquet")
+caminho_modelos_pqt <- file.path(dir_out_fiscal, "parquet", "predicoes_modelos_ufs.parquet")
+caminho_modelos_json <- file.path(dir_out_fiscal, "json", "predicoes_modelos_ufs.json")
+dir.create(dirname(caminho_modelos_pqt),  showWarnings = FALSE, recursive = TRUE)
+dir.create(dirname(caminho_modelos_json), showWarnings = FALSE, recursive = TRUE)
+
+with_garage_tunnel({ try(s3_ensure_local(caminho_coleta_ufs), silent = TRUE) })
 
 cat("⚡ Iniciando modelagem preditiva comparativa: Forecast vs. Prophet (Horizonte: 12 meses à frente)...\n")
 
-if (file.exists(caminho_coleta)) {
-  dados_coleta <- readRDS(caminho_coleta)
+if (file.exists(caminho_coleta_ufs)) {
+  tabela_ufs <- arrow::read_parquet(caminho_coleta_ufs, mmap = FALSE)
 } else {
-  dados_coleta <- list(
-    tabela_ufs = data.frame(
-      cod_ibge = c(11:17, 21:29, 31:33, 35, 41:43, 50:53),
-      uf = c("RO","AC","AM","RR","PA","AP","TO","MA","PI","CE","RN","PB","PE","AL","SE","BA","MG","ES","RJ","SP","PR","SC","RS","MS","MT","GO","DF"),
-      stringsAsFactors = FALSE
-    ),
-    fpe = data.frame()
+  tabela_ufs <- data.frame(
+    cod_ibge = c(11:17, 21:29, 31:33, 35, 41:43, 50:53),
+    uf = c("RO","AC","AM","RR","PA","AP","TO","MA","PI","CE","RN","PB","PE","AL","SE","BA","MG","ES","RJ","SP","PR","SC","RS","MS","MT","GO","DF"),
+    stringsAsFactors = FALSE
   )
 }
-
-tabela_ufs <- dados_coleta$tabela_ufs
 
 # 2. Benchmark Comparativo: Forecast (AutoArima) vs. Prophet (Sazonal) ----
 cat("-> Executando benchmark comparativo de modelos em série base fiscal...\n")
@@ -157,5 +159,31 @@ for (i in seq_len(nrow(tabela_ufs))) {
   )
 }
 
-saveRDS(resultados_predicoes_ufs, caminho_modelos_out)
-cat(sprintf("✅ Modelagem de 12 meses para todas as arrecadações concluída!\n   Salvo em: %s\n", caminho_modelos_out))
+df_modelos_flat <- dplyr::bind_rows(lapply(resultados_predicoes_ufs, function(uf_item) {
+  dplyr::bind_rows(lapply(names(uf_item$series), function(nm_serie) {
+    s <- uf_item$series[[nm_serie]]
+    data.frame(
+      uf           = uf_item$uf,
+      cod_ibge     = uf_item$cod_ibge,
+      fator_escala = uf_item$fator_escala,
+      serie        = nm_serie,
+      horizonte_m  = seq_along(s$previsto_12m),
+      campeao      = s$campeao,
+      mape         = s$mape,
+      previsto_12m = s$previsto_12m,
+      li80_12m     = s$li80_12m,
+      ls80_12m     = s$ls80_12m,
+      li95_12m     = s$li95_12m,
+      ls95_12m     = s$ls95_12m,
+      stringsAsFactors = FALSE
+    )
+  }))
+}))
+
+arrow::write_parquet(df_modelos_flat, caminho_modelos_pqt, compression = "snappy")
+jsonlite::write_json(resultados_predicoes_ufs, caminho_modelos_json, auto_unbox = TRUE)
+with_garage_tunnel({
+  s3_sync_up(caminho_modelos_pqt)
+  s3_sync_up(caminho_modelos_json)
+})
+cat(sprintf("✅ Modelagem de 12 meses para todas as arrecadações concluída!\n   Salvo em: %s e %s\n", caminho_modelos_pqt, caminho_modelos_json))

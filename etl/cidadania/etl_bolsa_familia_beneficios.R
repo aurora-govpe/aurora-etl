@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - BOLSA FAMÍLIA (MDS / SAGICAD / DADOS ABERTOS)
 # MODALIDADES E TIPOS DE BENEFÍCIOS MUNICIPAIS (NOVO BOLSA FAMÍLIA)
@@ -219,20 +228,17 @@ df_bf_tratado <- df_bf_bruto %>%
 caminhos_raw <- list(
   cadunico = list(
     pqt = file.path(dir_raw_cadunico, "bolsa_familia_beneficios_tipo_consolidado.parquet"),
-    csv = file.path(dir_raw_cadunico, "bolsa_familia_beneficios_tipo_consolidado.csv"),
-    rds = file.path(dir_raw_cadunico, "bolsa_familia_beneficios_tipo_consolidado.rds")
+    csv = file.path(dir_raw_cadunico, "bolsa_familia_beneficios_tipo_consolidado.csv")
   ),
   bolsa_familia = list(
     pqt = file.path(dir_raw_bf, "bolsa_familia_beneficios_tipo_consolidado.parquet"),
-    csv = file.path(dir_raw_bf, "bolsa_familia_beneficios_tipo_consolidado.csv"),
-    rds = file.path(dir_raw_bf, "bolsa_familia_beneficios_tipo_consolidado.rds")
+    csv = file.path(dir_raw_bf, "bolsa_familia_beneficios_tipo_consolidado.csv")
   )
 )
 
 for (alvo in names(caminhos_raw)) {
   arrow::write_parquet(df_bf_tratado, caminhos_raw[[alvo]]$pqt)
   readr::write_csv(df_bf_tratado, caminhos_raw[[alvo]]$csv)
-  saveRDS(df_bf_tratado, caminhos_raw[[alvo]]$rds)
   cat(glue("💾 [Raw/{alvo}] Salvo: {caminhos_raw[[alvo]]$pqt}\n"))
 }
 
@@ -251,3 +257,15 @@ arrow::write_parquet(df_bf_pe, out_pe_path)
 cat(glue("💾 [Ouro/PE] Salvo Curado Pernambuco: {out_pe_path} ({nrow(df_bf_pe)} linhas)\n"))
 
 cat("✅ [Bolsa Família] Pipeline de Benefícios finalizado com sucesso!\n")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

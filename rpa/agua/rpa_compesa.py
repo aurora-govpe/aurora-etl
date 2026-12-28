@@ -1,3 +1,13 @@
+
+# --- Garage S3 Setup ---
+import pathlib as _p, sys as _s
+for _parent in _p.Path(__file__).resolve().parents:
+    if (_parent / "Python" / "garage_s3.py").is_file():
+        _s.path.insert(0, str(_parent / "Python"))
+        from garage_s3 import enable_auto_sync as _enable_auto_sync
+        _enable_auto_sync()
+        break
+
 import asyncio
 import datetime
 import os
@@ -19,6 +29,8 @@ PROJECT_ROOT = SCRIPT_DIR.parent.parent
 
 load_dotenv(".Renviron")
 load_dotenv(PROJECT_ROOT / ".Renviron")
+load_dotenv(Path.home() / ".Renviron")
+load_dotenv(Path.home() / "Documents" / ".Renviron")
 
 # 1. Diretório Bruto / Conferência Humana (.xlsx)
 DIR_RAW = Path(r"C:\dados\dados brutos\aurora\compesa")
@@ -30,8 +42,8 @@ XLSX_NR = DIR_RAW / "necessidade_recursos_compesa.xlsx"
 XLSX_SRHS = DIR_RAW / "iniciativas_srhs_compesa.xlsx"
 XLSX_MAPA_TABULAR = DIR_RAW / "municipios_cenarios_mapa.xlsx"
 
-# 2. Diretório Analítico Oficial (data/json, data/parquet e data/geojson)
-DIR_ETL = PROJECT_ROOT / "data"
+# 2. Diretório Analítico Oficial (Camada Gold: json, parquet e geojson)
+DIR_ETL = Path(os.getenv("AURORA_DATA_DIR", r"C:\dados\aurora"))
 DIR_ETL.mkdir(parents=True, exist_ok=True)
 
 DIR_PARQUET = DIR_ETL / "parquet"

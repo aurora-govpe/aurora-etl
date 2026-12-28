@@ -36,6 +36,7 @@ rotinas <- list(
     'etl_05_iniciativas_join.R',
     'generate_estradas_json.py',
     'fiscal/etl_emendas.R',
+    'fiscal/etl_convenios_receita.R',
     'fiscal/etl_op_cred.R',
     'fiscal/etl_execucao_bdpe.R', 
     'fiscal/etl_liquidacao_bdpe_atual.R',
@@ -85,9 +86,15 @@ rotinas <- list(
     'municipios/etl_ficha_municipal.R',
     'municipios/etl_indicadores_ufs.R',
     'agua/etl_adutoras.R',
-    'agua/etl_mananciais.R',
+    # 'agua/etl_mananciais.R', # [AUSENTE NO REPO]
     'municipios/etl_consorcios_pernambuco.R',
-    'municipios/etl_indicadores_regioes_pe.R'
+    'municipios/etl_indicadores_regioes_pe.R',
+    'economia/etl_indicadores_complementares_rd.R',
+    # Pernambuco em Rede (Saúde, Empresas e Consolidador)
+    'saude/etl_sih_fluxos_pe.R',
+    'saude/etl_cnes_oferta_pe.R',
+    'economia/etl_rede_empresas_trabalho_pe.R',
+    'regic/etl_painel_redes_consolidado.R'
     #'municipios/etl_converter_rds_para_parquet.R'
   ),
   
@@ -111,16 +118,21 @@ rotinas <- list(
     'municipios/etl_urbanizacao.R',
     'municipios/etl_demografia_pe.R',
     'municipios/etl_indicadores_ibge_sidra.R',
-    'municipios/etl_deficit_hab_fjp.R', 
+    # 'municipios/etl_deficit_hab_fjp.R', # [AUSENTE NO REPO]
     'demografia/etl_indicadores_demograficos.R',
     'demografia/etl_indicadores_demograficos_rd.R',
     'regic/regic_main.R',
     'regic/etl_mapa_rede_regic.R',
+    'regic/etl_redes_urbanas_pe.R',
+    'demografia/etl_censo_genero_domicilios.R',
     'municipios/etl_matriz_desenvolvimento_regional.R',
     'economia/etl_infocom_servicos.R',
     'mapas/etl_territorios_regioes.R',
     'mapas/etl_vias.R', 
-    'educacao/etl_etes_municipios.R'
+    'educacao/etl_etes_municipios.R',
+    'educacao/etl_rede_educacao_basica_pe.R',
+    'educacao/etl_censo_superior_redes_pe.R',
+    'regic/etl_infraestrutura_redes_pe.R'
   ),
   
   # ROTINAS DE SERVIDOR / ESPECIAIS
@@ -177,7 +189,7 @@ for (script in fila_execucao) {
       TRUE
     }, error = function(e) {
       cat(glue::glue("\n❌ ERRO CRÍTICO no script R: {caminho}\n"))
-      cat(paste("Detalhes:", e$message, "\n"))
+      cat(paste("Detalhes:", conditionMessage(e), "\n"))
       FALSE
     })
     

@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # PIPELINE ETL - PRODUÇÃO DA AQUICULTURA (PPM - IBGE / SIDRA)
 # ==============================================================================
@@ -60,9 +69,9 @@ lista_aqui <- lapply(urls_aqui, function(u) {
 df_aqui_bruto <- bind_rows(lista_aqui)
 
 # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
-arquivo_prata_rds <- file.path(dir_prata, "aquicultura_pe_bruto.rds")
-saveRDS(df_aqui_bruto, arquivo_prata_rds)
-cat(glue::glue("💾 [Prata] Arquivo salvo em: {arquivo_prata_rds}\n"))
+arquivo_prata_pqt <- file.path(dir_prata, "aquicultura_pe_bruto.parquet")
+arrow::write_parquet(df_aqui_bruto, arquivo_prata_pqt)
+cat(glue::glue("💾 [Prata] Arquivo salvo em: {arquivo_prata_pqt}\n"))
 
 # 5. Tratamento, limpeza e estruturação (Camada Ouro) -------------------------
 cat("⚙️ Processando dados de piscicultura e carcinicultura para a camada Ouro...\n")
@@ -128,3 +137,15 @@ arquivo_ouro_parquet <- file.path(dir_ouro, "ppm_aquicultura.parquet")
 write_parquet(df_aqui_ouro, arquivo_ouro_parquet)
 
 cat(glue::glue("✅ [Ouro] Base Parquet de aquicultura salva: {arquivo_ouro_parquet} ({nrow(df_aqui_ouro)} linhas)\n\n"))
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

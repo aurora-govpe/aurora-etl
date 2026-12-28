@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # ETL: Pesquisa Mensal de Serviços (PMS) - Índice de Atividades Turísticas (IATUR)
 # Fonte: API SIDRA / IBGE (Tabela 8694)
@@ -74,8 +83,6 @@ iatur_uf_completo <- dados %>%
   arrange(uf_codigo, tipo_codigo, var_codigo, data) %>% 
   filter(variavel == "PMS - Número-índice com ajuste sazonal (2022=100)")
 
-iatur_uf_completo %>% View()
-
 # 5. Exportação para Diretório de Saída Padronizado (DIR_OUT) ------------------
 if (!dir.exists(DIR_DADOS)) {
   dir.create(DIR_DADOS, recursive = TRUE)
@@ -85,3 +92,15 @@ arquivo_saida <- file.path(DIR_DADOS, "parquet/pms_iatur_uf.parquet")
 write_parquet(iatur_uf_completo, arquivo_saida)
 
 message("ETL concluído. Arquivo salvo em: ", arquivo_saida)
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

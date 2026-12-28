@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # SCRIPT: etl_caracter_mun.R
 # Objetivo: Extração, tratamento e consolidação multi-fonte de indicadores
@@ -77,11 +86,8 @@ if (file.exists(auth_path)) {
 # ------------------------------------------------------------------------------
 
 ## Lista de indicadores ----
-url_lista <- "https://docs.google.com/spreadsheets/d/1WNuK75MyAHYofzvd6wkiVIG-FHpwqruIDyUMtkfBlOI/edit?gid=1805893996#gid=1805893996"
-caminho_indicador <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_lista), path = caminho_indicador, overwrite = TRUE)
-
+caminho_indicador <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "lista_indicadores.xlsx")
+s3_ensure_path(caminho_indicador)
 # caminho_lista_ind <- file.path(DIR_RAW_AURORA, "indicadores/lista de indicadores.xlsx")
 
 if (!file.exists(caminho_indicador)) {
@@ -108,11 +114,8 @@ df_rd_pe <- arrow::read_parquet(file.path(DIR_OUT_AURORA, "parquet/df_demografia
 # ------------------------------------------------------------------------------
 
 ## 5.1 IDHM 2010 ----
-url_idhm <- "https://docs.google.com/spreadsheets/d/1avZ8RQ4DzNYm_dV3Z961qlT3rNWGSw0a/edit?gid=1884946112#gid=1884946112"
-caminho_temp_idhm <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_idhm), path = caminho_temp_idhm, overwrite = TRUE)
-
+caminho_temp_idhm <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "idhm.xlsx")
+s3_ensure_path(caminho_temp_idhm)
 df_idhm_long <- readxl::read_excel(caminho_temp_idhm) %>%
   janitor::clean_names() %>%
   mutate(
@@ -134,11 +137,8 @@ df_idhm_long <- readxl::read_excel(caminho_temp_idhm) %>%
 cli_alert_success("IDHM processado.")
 
 ## 5.2 PIB per capita ----
-url_pib_pcap <- "https://docs.google.com/spreadsheets/d/1fr6W50Y7L17bRr6Q2LVPNFz6XW8yeauC/edit?gid=19523155#gid=19523155"
-caminho_temp_pcap <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_pib_pcap), path = caminho_temp_pcap, overwrite = TRUE)
-
+caminho_temp_pcap <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "pib_pcap.xlsx")
+s3_ensure_path(caminho_temp_pcap)
 df_pib_pcap_long <- readxl::read_excel(caminho_temp_pcap) %>%
   janitor::clean_names() %>%
   pivot_longer(
@@ -165,11 +165,8 @@ df_pib_pcap_long <- readxl::read_excel(caminho_temp_pcap) %>%
 cli_alert_success("PIB per capita processado.")
 
 ## 5.3 PIB Total e Participação (%) ----
-url_pib_total <- "https://docs.google.com/spreadsheets/d/1zvd0k7mBkDLg3hVH1mWyUDmf8D3y99Yo/edit?gid=1848370469#gid=1848370469"
-caminho_temp_total <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_pib_total), path = caminho_temp_total, overwrite = TRUE)
-
+caminho_temp_total <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "pib_total.xlsx")
+s3_ensure_path(caminho_temp_total)
 df_pib_total_raw <- readxl::read_excel(caminho_temp_total)
 colnames(df_pib_total_raw) <- c("cod_municipio", "nm_municipio", "pib_total")
 
@@ -205,11 +202,8 @@ df_pib_total_long <- df_pib_total_raw %>%
 cli_alert_success("PIB Total e Participação processados.")
 
 ## 5.4 CAPAG 2026 ----
-url_capag <- "https://docs.google.com/spreadsheets/d/1OD2C_8mNchuI_3gwH3yhoXf0sY2QD-QqXGHmICmYX0Q/edit?gid=0#gid=0"
-caminho_temp_capag <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_capag), path = caminho_temp_capag, overwrite = TRUE)
-
+caminho_temp_capag <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "capag.xlsx")
+s3_ensure_path(caminho_temp_capag)
 df_capag_long <- readxl::read_excel(caminho_temp_capag, sheet = 1) %>%
   janitor::clean_names() %>%
   filter(uf == "PE") %>%
@@ -261,11 +255,8 @@ df_capag_long <- readxl::read_excel(caminho_temp_capag, sheet = 1) %>%
 cli_alert_success("CAPAG processado.")
 
 ## 5.5 Valor Adicionado Bruto (VAB) ----
-url_vab <- "https://docs.google.com/spreadsheets/d/19vqJZ-KeABzIf18gNW0-EU-_MJS311un/edit?usp=drive_web&ouid=100127074425655821794&rtpof=true"
-caminho_temp_vab <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_vab), path = caminho_temp_vab, overwrite = TRUE)
-
+caminho_temp_vab <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "vab.xlsx")
+s3_ensure_path(caminho_temp_vab)
 df_vab_long <- readxl::read_excel(caminho_temp_vab) %>%
   janitor::clean_names() %>%
   filter(sigla_da_unidade_da_federacao == "PE") %>%
@@ -297,15 +288,8 @@ df_vab_long <- readxl::read_excel(caminho_temp_vab) %>%
 cli_alert_success("VAB setorial processado.")
 
 ## 5.6 Segurança Pública ----
-url_seguranca <- "https://docs.google.com/spreadsheets/d/1yPbzgctnAvE9p_Vuj_-EbepV_FsTkMQ3H0BNAQfdMtE/edit?gid=1743084514#gid=1743084514"
-caminho_temp_seg <- tempfile(fileext = ".xlsx")
-
-googledrive::drive_download(
-  file      = googledrive::as_id(url_seguranca),
-  path      = caminho_temp_seg,
-  overwrite = TRUE
-)
-
+caminho_temp_seg <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "seguranca.xlsx")
+s3_ensure_path(caminho_temp_seg)
 # Busca defensiva caso a aba esteja com ou sem acento ("Municípios" / "Municipios")
 abas_disponiveis <- readxl::excel_sheets(caminho_temp_seg)
 aba_alvo <- intersect(c("Municípios", "Municipios"), abas_disponiveis)[1]
@@ -353,11 +337,8 @@ df_seguranca_long <- readxl::read_excel(
 cli_alert_success("Segurança Pública processada.")
 
 ## 5.7 Educação e Creche ----
-url_educacao <- "https://docs.google.com/spreadsheets/d/12UyPDZ5-IPz7-kqcZEuQ6VOXeHFf3fw6/edit?gid=1967164265#gid=1967164265"
-caminho_temp_educacao <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_educacao), path = caminho_temp_educacao, overwrite = TRUE)
-
+caminho_temp_educacao <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "educacao.xlsx")
+s3_ensure_path(caminho_temp_educacao)
 df_educacao_long <- readxl::read_excel(caminho_temp_educacao) %>%
   janitor::clean_names() %>%
   mutate(
@@ -380,11 +361,8 @@ df_educacao_long <- readxl::read_excel(caminho_temp_educacao) %>%
     !nm_indicador %in% c("Atendimento Creche")
   )
 
-url_atliqcreche <- "https://docs.google.com/spreadsheets/d/1j4YgyWGfFM9moubTf6OvyyH6f0HbaLS_/edit?gid=265454410#gid=265454410"
-caminho_temp_atliqcreche <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_atliqcreche), path = caminho_temp_atliqcreche, overwrite = TRUE)
-
+caminho_temp_atliqcreche <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "atliqcreche.xlsx")
+s3_ensure_path(caminho_temp_atliqcreche)
 df_atliqcreche_long <- readxl::read_excel(
   caminho_temp_atliqcreche, 
   sheet = 2,
@@ -416,11 +394,8 @@ df_abrinq_long <- df_atliqcreche_long
 cli_alert_success("Educação e Creches processadas.")
 
 ## 5.8 Saúde ----
-url_saude <- "https://docs.google.com/spreadsheets/d/18QWoCNTpWAryfvizO6L76KewDAME5TXajNYPdspEf5k/edit?gid=1945143474#gid=1945143474"
-caminho_temp_saude <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_saude), path = caminho_temp_saude, overwrite = TRUE)
-
+caminho_temp_saude <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "saude", "saude_boletim.xlsx")
+s3_ensure_path(caminho_temp_saude)
 df_saude_long <- readxl::read_excel(caminho_temp_saude) %>%
   janitor::clean_names() %>%
   pivot_longer(
@@ -456,44 +431,20 @@ df_saude_long <- readxl::read_excel(caminho_temp_saude) %>%
 cli_alert_success("Saúde processada.")
 
 ## 5.9 Vulnerabilidade Social (Drive e Arquivos Locais) ----
-id_pasta_vulnerabilidade <- "11SbyKS9ZFN5mCDpIKorUmWEePIaMlQA-"
-arquivos_vulnerabilidade <- drive_ls(googledrive::as_id(id_pasta_vulnerabilidade))
-
+dir_vuln_local <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "vulnerabilidade")
+arqs_vuln <- c(
+  "indicador_agua_pe.parquet",
+  "indicador_esgoto_pe.parquet",
+  "indicador_cad_pessoas_pe.parquet"
+)
 df_agua_rede   <- NULL
 df_agua_esgoto <- NULL
-df_cad_pessoas <- NULL 
+df_cad_pessoas <- NULL
 
-for (i in seq_len(nrow(arquivos_vulnerabilidade))) {
-  id_arq    <- arquivos_vulnerabilidade$id[i]
-  nome_arq  <- arquivos_vulnerabilidade$name[i]
-  mime_tipo <- arquivos_vulnerabilidade$drive_resource[[i]]$mimeType
-  
-  is_gsheet  <- grepl("spreadsheet", mime_tipo)
-  is_csv     <- grepl("csv", mime_tipo) | grepl("\\.csv$", nome_arq, ignore.case = TRUE)
-  is_parquet <- grepl("parquet", mime_tipo) | grepl("\\.parquet$", nome_arq, ignore.case = TRUE)
-  
-  caminho_temp <- tempfile()
-  
-  if (is_gsheet) {
-    caminho_temp <- paste0(caminho_temp, ".xlsx")
-    drive_download(as_id(id_arq), path = caminho_temp, type = "xlsx", overwrite = TRUE)
-    temp_df <- readxl::read_excel(caminho_temp)
-  } else if (is_csv) {
-    caminho_temp <- paste0(caminho_temp, ".csv")
-    drive_download(as_id(id_arq), path = caminho_temp, overwrite = TRUE)
-    temp_df <- readr::read_csv(caminho_temp)
-  } else if (is_parquet) {
-    caminho_temp <- paste0(caminho_temp, ".parquet")
-    drive_download(as_id(id_arq), path = caminho_temp, overwrite = TRUE)
-    temp_df <- arrow::read_parquet(caminho_temp)
-  } else if (grepl("\\.xlsx?$", nome_arq, ignore.case = TRUE)) {
-    caminho_temp <- paste0(caminho_temp, ".xlsx")
-    drive_download(as_id(id_arq), path = caminho_temp, overwrite = TRUE)
-    temp_df <- readxl::read_excel(caminho_temp)
-  } else {
-    cli_alert_warning("Formato não suportado ignorado: {nome_arq}")
-    next
-  }
+for (nome_arq in arqs_vuln) {
+  caminho_temp <- file.path(dir_vuln_local, nome_arq)
+  s3_ensure_path(caminho_temp)
+  temp_df <- arrow::read_parquet(caminho_temp, mmap = FALSE)
   
   temp_df <- janitor::clean_names(temp_df)
   
@@ -514,7 +465,8 @@ df_agua_long <- df_agua_rede %>%
     values_transform = as.character  # <-- Resolve o conflito de tipos na hora do empilhamento
   ) %>%
   mutate(
-    ano = as.numeric(str_extract(referencia, "\\d{4}$")),
+    ref_chr = if (inherits(referencia, "Date") || inherits(referencia, "POSIXt")) format(referencia, "%m/%Y") else str_trim(as.character(referencia)),
+    ano = as.numeric(str_extract(ref_chr, "\\d{4}")),
     nm_indicador = case_when(
       nm_indicador_raw == "agua_distribuicao"     ~ "Domicílios com Água de Rede",
       nm_indicador_raw == "agua_poco"             ~ "Domicílios com Água de Poço",
@@ -526,7 +478,7 @@ df_agua_long <- df_agua_rede %>%
       TRUE ~ nm_indicador_raw
     ),
     cod_municipio = as.character(codigo),
-    mes_referencia = referencia
+    mes_referencia = ref_chr
   ) %>%
   select(cod_municipio, nm_municipio = unidade_territorial, ano, nm_indicador, indicador, mes_referencia)
 
@@ -538,7 +490,8 @@ df_esgoto_long <- df_agua_esgoto %>%
     values_transform = as.character
   ) %>%
   mutate(
-    ano = as.numeric(str_extract(referencia, "\\d{4}$")),
+    ref_chr = if (inherits(referencia, "Date") || inherits(referencia, "POSIXt")) format(referencia, "%m/%Y") else str_trim(as.character(referencia)),
+    ano = as.numeric(str_extract(ref_chr, "\\d{4}")),
     nm_indicador = case_when(
       nm_indicador_raw == "esgoto_distribuicao"     ~ "Domicílios com Esgoto de Rede",
       nm_indicador_raw == "esgoto_fossa_septica"    ~ "Domicílios com Fossa Séptica",
@@ -553,7 +506,7 @@ df_esgoto_long <- df_agua_esgoto %>%
     ),
     cod_municipio = as.character(codigo),
     indicador = as.character(indicador), 
-    mes_referencia = referencia
+    mes_referencia = ref_chr
   ) %>%
   select(cod_municipio, nm_municipio = unidade_territorial, ano, nm_indicador, indicador, mes_referencia)
 
@@ -583,16 +536,13 @@ df_cad_pessoas_long <- df_cad_pessoas %>%
   select(cod_municipio, nm_municipio = unidade_territorial, ano, nm_indicador, indicador, mes_referencia)
 
 df_vulnerabilidade_long <- bind_rows(
-  df_agua_long        %>% mutate(mes_referencia = format(mes_referencia, "%m/%Y")), # ou as.character(mes_referencia)
-  df_esgoto_long      %>% mutate(mes_referencia = format(mes_referencia, "%m/%Y")), # ajuste conforme o tipo dele
+  df_agua_long        %>% mutate(mes_referencia = as.character(mes_referencia)),
+  df_esgoto_long      %>% mutate(mes_referencia = as.character(mes_referencia)),
   df_cad_pessoas_long %>% mutate(mes_referencia = as.character(mes_referencia))
 )
 
-url_urb <- "https://docs.google.com/spreadsheets/d/1eoH5dTmx5xipoV_plL7jIPB5yvQNHx1rOqIk3_UZM9o/edit?gid=0#gid=0"
-caminho_temp_urb <- tempfile(fileext = ".xlsx")
-
-drive_download(file = googledrive::as_id(url_urb), path = caminho_temp_urb, overwrite = TRUE)
-
+caminho_temp_urb <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "municipios", "urbanizacao.xlsx")
+s3_ensure_path(caminho_temp_urb)
 df_urbanizacao_long <- readxl::read_excel(caminho_temp_urb) %>% 
   mutate(
     mes_referencia = NA_character_, 
@@ -1279,22 +1229,20 @@ df_indicadores_final <- df_indicadores_empilhados %>%
   select(-val_num_temp) %>%
   ungroup()
 
+chk_san <- df_indicadores_final %>%
+  filter(sigla_indicador %in% c("pct_agua_rede", "pct_esgoto_rede")) %>%
+  mutate(v = suppressWarnings(as.numeric(indicador)))
+if (nrow(chk_san) == 0 || any(is.na(chk_san$ano)) || any(is.na(chk_san$v)) || any(chk_san$v < 0 | chk_san$v > 100)) {
+  cli_abort("Falha na validação de pct_agua_rede / pct_esgoto_rede: valores fora de [0, 100] ou ano NA detectados.")
+}
+
 cli_alert_success("Rankings estaduais calculados com sucesso.")
 
 # ------------------------------------------------------------------------------
-# 8. EXPORTAÇÃO LOCAL (RDS & PARQUET)
+# 8. EXPORTAÇÃO LOCAL (PARQUET)
 # ------------------------------------------------------------------------------
 
-# --- 8.1 RDS ---
-caminho_rds_out <- file.path(DIR_OUT_AURORA, "df_indicadores_empilhados.rds")
-readr::write_rds(df_indicadores_empilhados, caminho_rds_out)
-readr::write_rds(df_indicadores_final, file.path(DIR_OUT_AURORA, "df_indicadores_final.rds"))
-
-# Cópia defensiva em raw/ibge
-readr::write_rds(df_indicadores_empilhados, file.path(dir_raw_ibge, "df_indicadores_empilhados.rds"))
-cli_alert_success("Bases RDS salvas em {.path {DIR_OUT_AURORA}}.")
-
-# --- 8.2 Parquet Oficial dos Apps (Tabela Fato Enxuta - sem textos longos repetidos) ---
+# --- 8.1 Parquet Oficial dos Apps (Tabela Fato Enxuta - sem textos longos repetidos) ---
 cols_descritivas_redundantes <- c(
   "formula_katex", "interpretacao", "impacto_planejamento",
   "direcao_desejavel", "limiar_corte", "hiperlink", "hiperlink2",
@@ -1448,3 +1396,15 @@ cli_alert_success("Metadados JSON dos municípios salvos em {.path {caminho_json
 # )
 # 
 # cli::cli_alert_success("Base {.val df_indicadores_ufs} exportada com sucesso para o Google Sheets!")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # Carregamento centralizado de caminhos
 if (file.exists("R/paths.R")) {
   source("R/paths.R")
@@ -62,34 +71,23 @@ dir_local <- DIR_MULUNGU
 # Caminho Remoto (onde eles vão ser salvos)
 dir_remoto <- if (exists("DIR_MULUNGU_REMOTO")) DIR_MULUNGU_REMOTO else "/srv/dados/mulungu"
 
-# Lista de arquivos (RDS, QS, Parquet e GeoJSON)
+# Lista de arquivos (Parquet, GeoJSON e JSON)
 arquivos <- c(
-  "tabela_timeline.rds",
   "tabela_timeline.parquet",
-  "tabela_pe_na_estrada.rds",
   "tabela_pe_na_estrada.parquet",
-  "tabela_cards.rds",
-  "projetos_notion.rds",
+  "tabela_cards.json",
   "projetos_notion.parquet",
-  "obras_notion_enriquecido.rds",
   "obras_notion_enriquecido.parquet",
-  "licitacoes_notion.rds",
   "licitacoes_notion.parquet",
-  "df_relatorios_diario.qs",
-  "df_medicoes_plug.qs",
-  "df_contratos_plug.qs",
-  "contratos_plug_enriquecidos.rds",
+  "parquet/df_relatorios_diario.parquet",
+  "parquet/df_medicoes_plug.parquet",
+  "parquet/df_contratos_plug.parquet",
   "contratos_plug_enriquecidos.parquet",
-  "tabela_cards2.rds",
-  "tabela_ordem_plug.rds",
+  "tabela_cards2.json",
   "tabela_ordem_plug.parquet",
-  "rodovias_mulungu.rds",
   "rodovias_mulungu.geojson",
-  "obras_notion_geometrias2.rds",
   "obras_notion_geometrias2.geojson",
-  "obras_notion_geometrias.rds",
   "obras_notion_geometrias.geojson",
-  "projetos_geometrias.rds",
   "projetos_geometrias.geojson",
   "config.yml"
 )
@@ -117,3 +115,15 @@ message("Upload concluído com sucesso!")
 
 # --- 4. Desconectar ---
 ssh_disconnect(session)
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

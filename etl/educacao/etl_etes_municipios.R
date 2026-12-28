@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 # ==============================================================================
 # ETL: Indicadores Municipais para Análise de ETEs (Escolas Técnicas Estaduais)
 # ==============================================================================
@@ -48,7 +57,7 @@ if (file.exists("R/paths.R")) {
 path_indicadores_parquet <- file.path(DIR_OUT_AURORA, "parquet/df_indicadores.parquet")
 path_metadados_parquet   <- file.path(DIR_OUT_AURORA, "parquet/metadados_indicadores_mun.parquet")
 path_demografia_parquet  <- file.path(DIR_OUT_AURORA, "parquet/df_demografia_pe.parquet")
-path_populacao_rds       <- file.path(DIR_OUT_AURORA, "populacao_mun.rds")
+path_populacao_parquet   <- file.path(DIR_OUT_AURORA, "parquet/populacao_mun.parquet")
 path_etes_xlsx           <- file.path(DIR_RAW_AURORA, "educacao/CEB/etes_municipios_pe.xlsx")
 
 # Fallback se arquivos estiverem em diretórios alternativos
@@ -152,10 +161,10 @@ df_ultimos_anos <- df_ind_raw %>%
   ungroup()
 
 # 6. Complementar com População Total ------------------------------------------
-# Se populacao_mun.rds ou pop_2026 estiver disponível, adicionamos como indicador
+# Se populacao_mun.parquet ou pop_2026 estiver disponível, adicionamos como indicador
 cat("👥 4. Consolidando indicador de População Total...\n")
-pop_adicional <- if (file.exists(path_populacao_rds)) {
-  readRDS(path_populacao_rds) %>%
+pop_adicional <- if (file.exists(path_populacao_parquet)) {
+  arrow::read_parquet(path_populacao_parquet, mmap = FALSE) %>%
     mutate(
       ibge6 = substr(as.character(cod_ibge), 1, 6),
       exercicio = as.numeric(exercicio)
@@ -307,8 +316,12 @@ df_apenas_etes <- if (!is.null(df_etes_info)) {
   NULL
 }
 
-# 10. Gravação da Saída (Apenas Wide Excel) -----------------------------------
-cat("💾 7. Gravando saída Wide (Excel)...\n")
+# 10. Gravação da Saída (Parquet e Excel Wide) --------------------------------
+cat("💾 7. Gravando saída Wide (Parquet e Excel)...\n")
+
+file_wide_parquet <- file.path(dir_out_parquet, "df_etes_municipios_indicadores.parquet")
+arrow::write_parquet(df_wide_final, file_wide_parquet, compression = "snappy")
+cat("   [OK] Wide Parquet gravado em:", file_wide_parquet, "\n")
 
 file_wide_xlsx <- file.path(dir_out_educacao, "df_etes_municipios_indicadores.xlsx")
 writexl::write_xlsx(df_wide_final, file_wide_xlsx)
@@ -324,3 +337,15 @@ if (!is.null(df_etes_info)) {
 cat("   * Total de colunas:              ", ncol(df_wide_final), "\n")
 cat("   * Arquivo de saída:              ", file_wide_xlsx, "\n")
 cat("==============================================================================\n")
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
+}

@@ -172,26 +172,15 @@ def run_etl(pptx_path=PPTX_PATH):
         print("[6/6] Extraindo impacto por UF - Estudo IPEA (Slide 14)...")
         df_ipea = extrair_variacao_receita_ufs(zip_ref)
     
-    # 1. Salvar Planilha Prata consolidada com todas as abas limpas e estruturadas
-    with pd.ExcelWriter(EXCEL_OUTPUT, engine='openpyxl') as writer:
-        df_mun.to_excel(writer, sheet_name='impacto_municipios_pe', index=False)
-        df_fndr_pe.to_excel(writer, sheet_name='fndr_pernambuco', index=False)
-        df_fndr_nac.to_excel(writer, sheet_name='fndr_nacional', index=False)
-        df_transicao.to_excel(writer, sheet_name='ibs_origem_destino', index=False)
-        df_calendario.to_excel(writer, sheet_name='calendario_tributos', index=False)
-        df_ipea.to_excel(writer, sheet_name='ipea_impacto_ufs', index=False)
-        
-    # 2. Salvar também cada dataset em CSV padronizado na camada prata
-    df_mun.to_csv(os.path.join(PRATA_DIR, "reforma_tributaria_impacto_municipios_pe.csv"), index=False, sep=";", decimal=",", encoding="utf-8-sig")
-    df_fndr_pe.to_csv(os.path.join(PRATA_DIR, "reforma_tributaria_fndr_pe_projecao.csv"), index=False, sep=";", decimal=",", encoding="utf-8-sig")
-    df_fndr_nac.to_csv(os.path.join(PRATA_DIR, "reforma_tributaria_fndr_nacional_teto.csv"), index=False, sep=";", decimal=",", encoding="utf-8-sig")
-    df_transicao.to_csv(os.path.join(PRATA_DIR, "reforma_tributaria_ibs_transicao_origem_destino.csv"), index=False, sep=";", decimal=",", encoding="utf-8-sig")
-    df_calendario.to_csv(os.path.join(PRATA_DIR, "reforma_tributaria_calendario_tributos.csv"), index=False, sep=";", decimal=",", encoding="utf-8-sig")
-    df_ipea.to_csv(os.path.join(PRATA_DIR, "reforma_tributaria_ipea_impacto_ufs.csv"), index=False, sep=";", decimal=",", encoding="utf-8-sig")
+    # 1. Salvar datasets em Parquet na camada prata
+    df_mun.to_parquet(os.path.join(PRATA_DIR, "reforma_tributaria_impacto_municipios_pe.parquet"), index=False)
+    df_fndr_pe.to_parquet(os.path.join(PRATA_DIR, "reforma_tributaria_fndr_pe_projecao.parquet"), index=False)
+    df_fndr_nac.to_parquet(os.path.join(PRATA_DIR, "reforma_tributaria_fndr_nacional_teto.parquet"), index=False)
+    df_transicao.to_parquet(os.path.join(PRATA_DIR, "reforma_tributaria_ibs_transicao_origem_destino.parquet"), index=False)
+    df_calendario.to_parquet(os.path.join(PRATA_DIR, "reforma_tributaria_calendario_tributos.parquet"), index=False)
+    df_ipea.to_parquet(os.path.join(PRATA_DIR, "reforma_tributaria_ipea_impacto_ufs.parquet"), index=False)
     
-    print(f"\n[OK] Camada PRATA gerada com sucesso em:\n     {PRATA_DIR}")
-    print(f"  - Planilha consolidada: {EXCEL_OUTPUT}")
-    print(f"  - 6 arquivos CSVs delimitados por ponto-e-vírgula (padrão SEPLAG)")
+    print(f"\n[OK] Camada PRATA gerada em Parquet com sucesso em:\n     {PRATA_DIR}")
 
 if __name__ == '__main__':
     run_etl()

@@ -1,3 +1,12 @@
+# --- Garage S3 Setup ---
+if (!exists(".garage_t0")) .garage_t0 <- Sys.time()
+for (.p in c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")) {
+  if (file.exists(.p)) { source(.p); break }
+}
+for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
+  if (file.exists(.g)) { source(.g); break }
+}
+
 notion_key <- Sys.getenv("NOTION_KEY")
 notion_iniciativas <- Sys.getenv("NOTION_INICIATIVAS")
 notion_licitacoes <- Sys.getenv("NOTION_LICITACOES")
@@ -233,7 +242,7 @@ obras_notion <- get_id_data(notion_obras, notion_key) %>%
 
 #obras_notion %>% count(inauguracao)
 
-write_rds(obras_notion, file.path(DIR_RAW_MULUNGU, "obras_notion.rds"))
+arrow::write_parquet(as.data.frame(obras_notion), file.path(DIR_RAW_MULUNGU, "obras_notion.parquet"))
 
 
 licitacoes_notion <- get_id_data(notion_licitacoes, notion_key)
@@ -337,7 +346,6 @@ licitacoes_notion_clean <- licitacoes_notion %>%
   mutate(valor_licitacao = as.numeric(str_replace(valor_licitacao, ",", "."))) %>% 
   mutate(extensao = as.numeric(extensao))
 
-write_rds(licitacoes_notion_clean, file.path(DIR_MULUNGU, "licitacoes_notion.rds"))
 arrow::write_parquet(as.data.frame(licitacoes_notion_clean), file.path(DIR_MULUNGU, "licitacoes_notion.parquet"))
 if (dir.exists(file.path(DIR_MULUNGU, "parquet"))) {
   arrow::write_parquet(as.data.frame(licitacoes_notion_clean), file.path(DIR_MULUNGU, "parquet/licitacoes_notion.parquet"))
@@ -430,8 +438,19 @@ projetos_notion_clean <- projetos_notion %>%
     ) %>% 
   ungroup()
 
-write_rds(projetos_notion_clean, file.path(DIR_MULUNGU, "projetos_notion.rds"))
 arrow::write_parquet(as.data.frame(projetos_notion_clean), file.path(DIR_MULUNGU, "projetos_notion.parquet"))
 if (dir.exists(file.path(DIR_MULUNGU, "parquet"))) {
   arrow::write_parquet(as.data.frame(projetos_notion_clean), file.path(DIR_MULUNGU, "parquet/projetos_notion.parquet"))
+}
+
+# --- Garage S3 Sync ---
+if (exists("s3_sync_recent")) {
+  s3_sync_recent(
+    c(
+      if (exists("DIR_OUT_AURORA")) DIR_OUT_AURORA else NA_character_,
+      if (exists("DIR_RAW_AURORA")) DIR_RAW_AURORA else NA_character_,
+      if (exists("DIR_MULUNGU"))    DIR_MULUNGU    else NA_character_
+    ),
+    since = .garage_t0
+  )
 }
