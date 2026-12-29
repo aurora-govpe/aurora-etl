@@ -23,8 +23,16 @@ from playwright.async_api import async_playwright
 # =============================================================================
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
-DATA_DIR = PROJECT_ROOT / "data" / "efisco"
-CREDENTIALS_FILE = PROJECT_ROOT / "data" / "credentials.yml"
+RAW_DIR = Path(os.environ.get(
+    "AURORA_RAW_DIR",
+    "/srv/dados_brutos/aurora" if os.name != "nt" else "C:/dados/dados brutos/aurora"
+))
+DATA_DIR = RAW_DIR / "efisco"
+CREDENTIALS_FILE = (
+    RAW_DIR / "credentials.yml"
+    if (RAW_DIR / "credentials.yml").is_file()
+    else PROJECT_ROOT / "data" / "credentials.yml"
+)
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 

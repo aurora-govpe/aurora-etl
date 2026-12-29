@@ -12,7 +12,7 @@ for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
 # ==============================================================================
 # Extrai dados da Aquicultura para Pernambuco (Tilápia, Camarão, Alevinos, etc.)
 # Tabela SIDRA 3940: Produção da aquicultura por tipo de produto
-# Camada Prata: C:\dados\dados brutos\aurora\agricultura
+# Camada Prata: C:\dados\dados brutos\aurora\economia\aquicultura_pe_bruto.parquet
 # Camada Ouro:  C:\dados\aurora\parquet\ppm_aquicultura.parquet
 # ==============================================================================
 
@@ -25,16 +25,7 @@ suppressPackageStartupMessages({
   library(arrow)
 })
 
-# 1. Resolução dinâmica de caminhos ---------------------------------------------
-caminhos_paths <- c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")
-for (p in caminhos_paths) {
-  if (file.exists(p)) {
-    source(p)
-    break
-  }
-}
-
-# 2. Definição dos diretórios Prata e Ouro ---------------------------------------
+# 1. Definição dos diretórios Prata e Ouro ---------------------------------------
 dir_prata <- file.path(DIR_RAW_AURORA, "economia")
 dir_ouro  <- file.path(DIR_OUT_AURORA, "parquet")
 
@@ -47,10 +38,10 @@ cat("🐟 [Aquicultura] Iniciando extração da Pesquisa da Aquicultura (IBGE/SI
 # Tabela 3940:
 # /n6/in n3 26 : Todos os municípios de Pernambuco
 # /n3/26       : Total do estado de Pernambuco
-# /v/214,215   : 214 = Quantidade produzida (Quilos / Milheiros de alevinos)
-#                215 = Valor da produção (Mil Reais)
+# /v/215,4146  : 215  = Valor da produção (Mil Reais)
+#                4146 = Produção da aquicultura (Quilos / Milheiros de alevinos)
 # /p/last 5    : Últimos 5 anos disponíveis
-# /c11248/all  : Todos os tipos de produtos da aquicultura
+# /c654/all    : Todos os tipos de produtos da aquicultura
 
 urls_aqui <- c(
   "https://apisidra.ibge.gov.br/values/t/3940/n6/in%20n3%2026/v/215,4146/p/last%205/c654/all",
@@ -61,12 +52,25 @@ cat("📥 Baixando dados de aquicultura da API SIDRA...\n")
 lista_aqui <- lapply(urls_aqui, function(u) {
   resp <- request(u) |>
     req_headers("User-Agent" = "Aurora-ETL/1.0 (Governo de Pernambuco)") |>
+    req_retry(
+      max_tries = 3,
+      is_transient = \(r) resp_status(r) %in% c(429, 500, 502, 503, 504),
+      backoff = ~ 3
+    ) |>
+    req_timeout(60) |>
     req_perform()
   d <- fromJSON(resp_body_string(resp))
+  if (is.null(d) || nrow(d) < 2) {
+    stop(glue::glue("[Aquicultura] Resposta vazia ou incompleta da API SIDRA: {u}"))
+  }
   colnames(d) <- d[1, ]
-  as_tibble(d[-1, ])
+  as_tibble(d[-1, , drop = FALSE])
 })
 df_aqui_bruto <- bind_rows(lista_aqui)
+
+if (nrow(df_aqui_bruto) == 0) {
+  stop("[Aquicultura] Nenhum registro retornado pela API SIDRA. Abortando para evitar gravação de 0 linhas.")
+}
 
 # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
 arquivo_prata_pqt <- file.path(dir_prata, "aquicultura_pe_bruto.parquet")
@@ -133,6 +137,9 @@ df_aqui_ouro <- df_aqui_bruto %>%
   arrange(nivel_territorial_codigo, unidade_geografica, ano, produto_aquicultura)
 
 # 6. Gravação da Camada Ouro (Parquet) ------------------------------------------
+if (nrow(df_aqui_ouro) == 0) {
+  stop("[Aquicultura] Base ouro resultante possui 0 linhas. Abortando gravação.")
+}
 arquivo_ouro_parquet <- file.path(dir_ouro, "ppm_aquicultura.parquet")
 write_parquet(df_aqui_ouro, arquivo_ouro_parquet)
 

@@ -37,7 +37,8 @@ rotinas <- list(
     'generate_estradas_json.py',
     'fiscal/etl_emendas.R',
     'fiscal/etl_convenios_receita.R',
-    'fiscal/etl_op_cred.R',
+    # 'fiscal/etl_op_cred.R', # [MOVIDO PARA _legado/fiscal/etl_op_cred.R]
+    'fiscal/etl_op_cred_acompanhamento.R',
     'fiscal/etl_execucao_bdpe.R', 
     'fiscal/etl_liquidacao_bdpe_atual.R',
     'fiscal/etl_liquidacao_bdpe_geral.R'
@@ -76,7 +77,7 @@ rotinas <- list(
     'economia/etl_pmc.R',
     'economia/etl_pim.R',
     'economia/etl_empresas.R',
-    # 'economia/etl_credito_rural.R',
+    'economia/etl_credito_rural.R',
     'economia/etl_turismo_iatur.R',
     'economia/etl_estiagem_agricola_lspa.R',
     'municipios/etl_mvi_cvp_muni.R',

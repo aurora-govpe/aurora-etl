@@ -87,6 +87,7 @@ Ou diretamente o orquestrador:
 ```r
 source("etl/ETL_AUTO.R")
 ```
+> **Dica:** a variável `periodicidade` na linha 18 de [`etl/ETL_AUTO.R`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/etl/ETL_AUTO.R) define qual(is) bloco(s) rodam (`"diario"`, `"semanal"`, `"mensal"`, etc.). Credenciais (`credentials.yml`) e insumos brutos de RPAs/ETLs devem ficar em `AURORA_RAW_DIR` (`C:\dados\dados brutos\aurora`), nunca em `data/` do repositório.
 
 ### Execução de um Módulo Específico
 Cada script pode ser executado individualmente. Eles carregam automaticamente o `paths.R`:
@@ -144,3 +145,7 @@ O pipeline [`etl/fiscal/etl_execucao_regionalizada.R`](file:///C:/Users/hugo.vas
 - **Ótica econômica (sede do CNPJ):** `cod_ibge_credor`, `municipio_credor`, `uf_credor` e `origem_estabelecimento` (`"PE"`, `"Fora de PE"`, `"Não identificado"`) preservam sempre o estabelecimento liquidado.
 
 > Detalhes técnicos e pendências em [`.antigravity/knowledge/aurora-etl_contexto_execucao_regionalizada.md`](file:///C:/Users/hugo.vasconcelos/Documents/projetos/aurora/aurora-etl/.antigravity/knowledge/aurora-etl_contexto_execucao_regionalizada.md).
+
+## 7. Backlog
+
+- **Transporte público urbano (GTFS):** integrar o feed GTFS estático do **Grande Recife Consórcio de Transporte (CTM)** (Condepe/Fidem / Mobility Database) ao painel espacial `H3 res 8` para medir acessibilidade real a paradas, terminais integrados, BRT/metrô e frequência de viagens/hora no pico (e avaliar cobertura complementar via OpenStreetMap/`osmdata` para polos do interior).

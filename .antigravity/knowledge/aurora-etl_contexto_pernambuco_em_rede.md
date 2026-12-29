@@ -69,4 +69,4 @@ Memória técnica das bases Gold geradas nas Fases 1–4 para uso pelo **Agente 
 3. **Mapas de Fluxos (arcos OD) e Pontos:**
    - Arcos urbanos/corporativos/saúde: `regic_fluxos_gestao_territorio_pe.parquet`, `economia_rede_matriz_filial_pe.parquet` e `saude_sih_fluxos_od_pe.parquet` (cruzar `ibge6`/`ibge7` com os centroides de `rede_regic_municipios.parquet`).
    - Camada de equipamentos: `geojson/hospitais_sus_pe.geojson` (EPSG:4326, pronto para Leaflet/MapLibre).
-4. **Cuidado operacional:** no Windows/R ler Parquets com `mmap = FALSE`; nunca alterar `df_demografia_pe.parquet` ou `df_indicadores.parquet` (estes arquivos são 100% aditivos).
+4. **Escopo:** saídas aditivas; regras de leitura/encoding/schema seguem AGENTS.md e criar-etl.md

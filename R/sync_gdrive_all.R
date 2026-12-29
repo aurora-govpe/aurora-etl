@@ -41,7 +41,8 @@ dir_gdrive_root <- file.path(dirname(DIR_RAW_AURORA), "gdrive")
 pastas <- list(
   list(id = "1tEyjYwBCqBqhfpkSQwDNVr5mx86d9Oe4", dest = file.path(dir_gdrive_root, "conectividade")),
   list(id = "1frsM_iKvj-d01VWJHsQq3Hde7gaKyvJu", dest = file.path(DIR_RAW_AURORA, "ibge", "regic")),
-  list(id = "11SbyKS9ZFN5mCDpIKorUmWEePIaMlQA-", dest = file.path(dir_gdrive_root, "municipios", "vulnerabilidade"))
+  list(id = "11SbyKS9ZFN5mCDpIKorUmWEePIaMlQA-", dest = file.path(dir_gdrive_root, "municipios", "vulnerabilidade")),
+  list(id = "1dcOINn1oYKJx1CSTGB1_3xoqmDw8cZ2L", dest = file.path(dir_gdrive_root, "fiscal", "op_cred_acompanhamento"))
 )
 
 cat("=== [1/3] Espelhando pastas do Google Drive via rclone ===\n")

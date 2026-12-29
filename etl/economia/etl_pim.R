@@ -22,7 +22,7 @@ for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
 # 2. Recorte Prioritário: "Confecção de artigos do vestuário e acessórios" (CNAE 14)
 #    e demais seções/atividades industriais.
 #
-# Camada Prata (Raw): C:\dados\dados brutos\aurora\economia\pim_pf_bruto.rds
+# Camada Prata (Raw): C:\dados\dados brutos\aurora\economia\pim_pf_bruto.parquet; textil\pim_pf_textil_confeccao_bruto.parquet
 # Camada Ouro (Out):  C:\dados\aurora\parquet\pim_producao_industrial.parquet
 # ==============================================================================
 
@@ -36,15 +36,6 @@ suppressPackageStartupMessages({
   library(stringr)
   library(lubridate)
 })
-
-# 1. Resolução dinâmica de caminhos ---------------------------------------------
-caminhos_paths <- c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")
-for (p in caminhos_paths) {
-  if (file.exists(p)) {
-    source(p)
-    break
-  }
-}
 
 if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
 if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
@@ -98,7 +89,7 @@ lista_pim <- lapply(urls_pim, function(u) {
 df_pim_bruto <- bind_rows(lista_pim)
 
 if (nrow(df_pim_bruto) == 0) {
-  warning("⚠️ Não foi possível obter novos dados da PIM-PF. Mantendo base anterior se existir.")
+  stop("[PIM-PF] Nenhum dado retornado pela API SIDRA. Abortando para evitar execução silenciosa com base desatualizada.")
 } else {
   # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
   arquivo_prata_pqt <- file.path(dir_prata, "pim_pf_bruto.parquet")
@@ -136,8 +127,8 @@ if (nrow(df_pim_bruto) == 0) {
         if ("brasil" %in% names(.)) as.character(brasil) else NULL,
         NA_character_
       ),
-      atividade_codigo = if (!is.null(col_atividade_cod)) as.character(.data[[col_atividade_cod]]) else "129314",
-      atividade_nome   = if (!is.null(col_atividade_nom)) as.character(.data[[col_atividade_nom]]) else "Indústria geral",
+      atividade_codigo = if (!is.na(col_atividade_cod)) as.character(.data[[col_atividade_cod]]) else "129314",
+      atividade_nome   = if (!is.na(col_atividade_nom)) as.character(.data[[col_atividade_nom]]) else "Indústria geral",
       flag_confeccao_vestuario = str_detect(
         atividade_nome, 
         regex("vestu[aá]rio|confec[cç]", ignore_case = TRUE)
@@ -192,6 +183,9 @@ if (nrow(df_pim_bruto) == 0) {
     arrange(localidade_tipo, atividade_nome, data_referencia)
   
   # 6. Gravação da Camada Ouro (Parquet) ------------------------------------------
+  if (nrow(df_pim_ouro) == 0) {
+    stop("[PIM-PF] Base ouro resultante possui 0 linhas. Abortando gravação.")
+  }
   arquivo_ouro_parquet <- file.path(dir_ouro, "pim_producao_industrial.parquet")
   write_parquet(df_pim_ouro, arquivo_ouro_parquet)
   

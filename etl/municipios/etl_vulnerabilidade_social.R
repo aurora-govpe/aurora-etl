@@ -90,7 +90,7 @@ dados_populacao_mun_pe <- dados_populacao_mun %>%
 cli_alert_success("População IBGE carregada ({nrow(dados_populacao_mun_pe)} municípios).")
 
 ## 3.2 Pessoas no Cadastro Único ----
-dir_cadunico <- file.path(DIR_OUT_AURORA, "cadunico")
+dir_cadunico <- file.path(DIR_RAW_AURORA, "cadunico")
 
 arquivos_cad <- list.files(
   path = dir_cadunico,
