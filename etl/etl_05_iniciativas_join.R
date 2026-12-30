@@ -295,7 +295,7 @@ teste <- df_iniciativas2 %>%
 unique(teste$iniciativa_estrategica)
 
 # ------------------------------------------------------------------------------
-# 4. NORMALIZAÇÃO GEOGRÁFICA DE MUNICÍPIOS E JITTERING DE COORDENADAS
+# 4. NORMALIZAÇÃO GEOGRÁFICA DE municipioS E JITTERING DE COORDENADAS
 # ------------------------------------------------------------------------------
 iniciativas_cidades_limpas <- df_iniciativas2 %>% 
   mutate(municipio = str_split(municipio, ",")) %>% 
@@ -326,9 +326,10 @@ iniciativas_cidades_limpas <- df_iniciativas2 %>%
       .default = municipio
     )) %>% 
   mutate(municipio = str_to_lower(municipio)) %>% 
+  select(-c(regiao_de_desenvolvimento,ibge7)) %>% 
   left_join(pe_sf %>% st_drop_geometry() %>% 
-              select(Município, ibge7, `Região de Desenvolvimento`, longitude_sede = longitude, latitude_sede = latitude, População) %>% 
-              mutate(municipio = str_to_lower(Município)),
+              select(municipio, ibge7, regiao_de_desenvolvimento, longitude_sede = longitude, latitude_sede = latitude, pop_2026) %>% 
+              mutate(municipio = str_to_lower(municipio)),
             by = join_by(municipio)) %>% 
   select(-municipio) %>% 
   mutate(
@@ -336,7 +337,7 @@ iniciativas_cidades_limpas <- df_iniciativas2 %>%
     longitude = if_else(is.na(longitude), if_else(is.na(longitude_sede), -37.8647, longitude_sede), longitude)
   ) %>% 
   janitor::clean_names() %>% 
-  mutate(regiao_de_desenvolvimento = coalesce(regiao_de_desenvolvimento_2, regiao_de_desenvolvimento)) %>% 
+  # mutate(regiao_de_desenvolvimento = coalesce(regiao_de_desenvolvimento_2, regiao_de_desenvolvimento)) %>% 
   ungroup() %>% 
   group_by(id) %>% 
   mutate(fator_de_divisao_municipio = 1/n()) %>% 

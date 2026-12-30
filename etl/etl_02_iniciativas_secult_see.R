@@ -16,18 +16,12 @@ for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
 # ------------------------------------------------------------------------------
 # 1. SECULT (SECRETARIA DE CULTURA)
 # ------------------------------------------------------------------------------
-# secult_file_path <- file.path(DIR_RAW_AURORA, "secult/convênios_municípios_secult.xlsx")
-# 
-# if (!file.exists(secult_file_path)) {
-#   cli_abort("Arquivo de convênios da SECULT não encontrado: {.path {secult_file_path}}")
-# }
-
 url_dados_secult <- "https://docs.google.com/spreadsheets/d/17eD-4yesZGL6Kcy9eOWjQTMgnh_ywkHQD99tW_xqEFQ/edit?gid=1221686350#gid=1221686350"
 
 # 1.1 Importação da Planilha Google Sheets
 df_secult_raw <- read_sheet(
   ss    = url_dados_secult,
-  sheet = "CONVÊNIOS - 2026", 
+  sheet = "CONVÊNIOS - 2026",
   skip  = 2
 ) %>%
   clean_names()
@@ -59,7 +53,7 @@ dados_convenios_secult <- df_secult_raw %>%
     valor_pago           = as.character(valor_pago),
     valor_total_convenio = valor_global_7,
     
-    # Datas (Garante parsing correto para formato DD/MM/YYYY)
+    # Datas (Garante parsing correto)
     data_de_inicio = as.Date(
       sapply(vigencia_inicial_10, function(x) {
         if (length(x) == 0 || is.na(x)) return(NA)
@@ -81,9 +75,9 @@ dados_convenios_secult <- df_secult_raw %>%
     local           = NA_character_,
     observacoes     = NA_character_,
     endereco_target = NA_character_,
-    fonte           = "SECULT", 
-    subacao         = subacao_cod, 
-    acao            = NA_character_  
+    fonte           = "SECULT",
+    subacao         = subacao_cod,
+    acao            = NA_character_
   ) %>%
   mutate(
     status = case_when(
@@ -117,7 +111,7 @@ if (file.exists(googlesheets_token_path)) {
 
 url_dados_convenios_educacao <- "https://docs.google.com/spreadsheets/d/18E5lQtemh7-iepWQlWP7AJUAWaPAaogFGaPzH7Ml-mo/edit?gid=1878243986#gid=1878243986"
 
-# 2.2 Importação da Planilha Google Sheets
+# 2.2 Importação da Planilha Excel via Garage S3
 path_conv_edu_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "convenios_educacao.xlsx")
 s3_ensure_path(path_conv_edu_xlsx)
 dados_convenios_educacao_raw <- readxl::read_excel(path = path_conv_edu_xlsx, sheet = "PAINEL COM REPASSE", skip = 4) %>%
@@ -137,7 +131,7 @@ dados_convenios_educacao <- dados_convenios_educacao_raw %>%
   # Conversão adequada das colunas de aditivos para Datetime/Date
   mutate(
     across(
-      any_of(c("inicio", "termino", "x1o_aditivo_inicio", "x1o_aditivo_termino", 
+      any_of(c("inicio", "termino", "x1o_aditivo_inicio", "x1o_aditivo_termino",
                "x2o_aditivo_termino", "x3o_aditivo_termino")),
       ~ suppressWarnings(as_datetime(.x))
     )
@@ -204,11 +198,11 @@ dados_convenios_educacao <- dados_convenios_educacao_raw %>%
   
   # Remove atributos temporários de apoio
   select(
-    -any_of(c("data_de_inicio_dt", "data_de_termino_dt", 
+    -any_of(c("data_de_inicio_dt", "data_de_termino_dt",
               "valor_total_num", "valor_pago_num", "percent_num"))
-  ) %>% 
+  ) %>%
   mutate(
-    acao    = acao, 
+    acao    = acao,
     subacao = subacao
   )
 
@@ -258,7 +252,7 @@ df_transporte_final <- df_onibus %>%
       qtd_vans > 0                  ~ paste0(qtd_vans, " vans"),
       TRUE                          ~ "0 veículos"
     )
-  ) %>% 
+  ) %>%
   left_join(
     shp_pe_mun_limites %>%
       st_drop_geometry() %>%
@@ -285,7 +279,7 @@ df_transporte_final <- df_onibus %>%
     endereco_target        = NA_character_,
     valor_total            = as.character(valor_total),
     fonte                  = "SEE"
-  ) 
+  )
 
 df_transporte_final2 <- df_transporte_final %>%
   mutate(municipio = case_when(
