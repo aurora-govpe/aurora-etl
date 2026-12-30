@@ -13,7 +13,7 @@ for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
 # Extrai dados da PPM para Pernambuco (Rebanhos e Produtos de Origem Animal)
 # Tabela SIDRA 3939: Efetivo dos rebanhos por tipo de rebanho
 # Tabela SIDRA 74:   Produção de origem animal (Leite, Ovos, Mel)
-# Camada Prata: C:\dados\dados brutos\aurora\agricultura
+# Camada Prata: C:\dados\dados brutos\aurora\economia\ppm_rebanhos_bruto.parquet; ppm_origem_animal_bruto.parquet
 # Camada Ouro:  C:\dados\aurora\parquet\ppm_pecuaria.parquet
 # ==============================================================================
 
@@ -26,16 +26,7 @@ suppressPackageStartupMessages({
   library(arrow)
 })
 
-# 1. Resolução dinâmica de caminhos ---------------------------------------------
-caminhos_paths <- c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")
-for (p in caminhos_paths) {
-  if (file.exists(p)) {
-    source(p)
-    break
-  }
-}
-
-# 2. Definição dos diretórios Prata e Ouro ---------------------------------------
+# 1. Definição dos diretórios Prata e Ouro ---------------------------------------
 dir_prata <- file.path(DIR_RAW_AURORA, "economia")
 dir_ouro  <- file.path(DIR_OUT_AURORA, "parquet")
 
@@ -55,12 +46,25 @@ cat("📥 Baixando efetivo dos rebanhos (Tabela 3939 - Municípios e Total PE)..
 lista_reb <- lapply(urls_rebanhos, function(u) {
   resp <- request(u) |>
     req_headers("User-Agent" = "Aurora-ETL/1.0 (Governo de Pernambuco)") |>
+    req_retry(
+      max_tries = 3,
+      is_transient = \(r) resp_status(r) %in% c(429, 500, 502, 503, 504),
+      backoff = ~ 3
+    ) |>
+    req_timeout(60) |>
     req_perform()
   d <- fromJSON(resp_body_string(resp))
+  if (is.null(d) || nrow(d) < 2) {
+    stop(glue::glue("[PPM] Resposta vazia ou incompleta da API SIDRA (t/3939): {u}"))
+  }
   colnames(d) <- d[1, ]
-  as_tibble(d[-1, ])
+  as_tibble(d[-1, , drop = FALSE])
 })
 df_reb_bruto <- bind_rows(lista_reb)
+
+if (nrow(df_reb_bruto) == 0) {
+  stop("[PPM] Nenhum registro retornado pela Tabela 3939. Abortando para evitar gravação de 0 linhas.")
+}
 
 # 3.2 Tabela 74 - Produção de Origem Animal (v/106: Qtd produzida, v/215: Valor da produção)
 urls_produtos <- c(
@@ -72,12 +76,25 @@ cat("📥 Baixando produtos de origem animal (Tabela 74 - Leite, Ovos, Mel)...\n
 lista_prod <- lapply(urls_produtos, function(u) {
   resp <- request(u) |>
     req_headers("User-Agent" = "Aurora-ETL/1.0 (Governo de Pernambuco)") |>
+    req_retry(
+      max_tries = 3,
+      is_transient = \(r) resp_status(r) %in% c(429, 500, 502, 503, 504),
+      backoff = ~ 3
+    ) |>
+    req_timeout(60) |>
     req_perform()
   d <- fromJSON(resp_body_string(resp))
+  if (is.null(d) || nrow(d) < 2) {
+    stop(glue::glue("[PPM] Resposta vazia ou incompleta da API SIDRA (t/74): {u}"))
+  }
   colnames(d) <- d[1, ]
-  as_tibble(d[-1, ])
+  as_tibble(d[-1, , drop = FALSE])
 })
 df_prod_bruto <- bind_rows(lista_prod)
+
+if (nrow(df_prod_bruto) == 0) {
+  stop("[PPM] Nenhum registro retornado pela Tabela 74. Abortando para evitar gravação de 0 linhas.")
+}
 
 # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
 arrow::write_parquet(df_reb_bruto,  file.path(dir_prata, "ppm_rebanhos_bruto.parquet"))
@@ -198,6 +215,9 @@ df_ppm_ouro <- bind_rows(
   arrange(nivel_territorial_codigo, unidade_geografica, ano, categoria_agro, item)
 
 # 6. Gravação da Camada Ouro (Parquet) ------------------------------------------
+if (nrow(df_ppm_ouro) == 0) {
+  stop("[PPM] Base ouro resultante possui 0 linhas. Abortando gravação.")
+}
 arquivo_ouro_parquet <- file.path(dir_ouro, "ppm_pecuaria.parquet")
 write_parquet(df_ppm_ouro, arquivo_ouro_parquet)
 

@@ -184,8 +184,8 @@ execucao_bdpe_2 <- execucao_bdpe %>%
   mutate(
     # Marcador de Devolução (Regex original)
     is_devolucao = str_detect(coalesce(despesa_gerencial, ""), regex("DEVOLU[CÇ]([AÃ]O|[OÕ]ES)", ignore_case = TRUE)),
-    # Marcador de Operação de Crédito (Remoção de zeros à esquerda original)
-    is_op_cred   = str_remove(coalesce(fonte_detalhada_cod, ""), "^0+") %in% codigos_op_credito
+    # Marcador de Operação de Crédito (todas as fontes 0754* / 754*)
+    is_op_cred   = str_detect(str_remove(coalesce(fonte_detalhada_cod, ""), "^0+"), "^754")
   )
 
 traducao_fonte <- readxl::read_excel(file.path(DIR_BASE, "traducao_fonte_sintetica.xlsx"), sheet = "de-para") %>% 
@@ -207,8 +207,10 @@ traducao_fonte_23 <- readxl::read_excel(file.path(DIR_BASE, "traducao_fonte_sint
 # Preparação base antes da divisão por período
 execucao_base_filtrada <- execucao_bdpe_2 %>% 
   select(-any_of("fonte_sintetica_nome")) %>% # <-- Remove a coluna pré-existente para evitar .x e .y
-  mutate(fonte_sintetica_cod = as.numeric(fonte_sintetica_cod)) %>% 
-  filter(mes != 99)
+  mutate(
+    fonte_sintetica_cod = as.numeric(fonte_sintetica_cod),
+    mes = ifelse(mes == 99, 1, mes)
+  )
 
 # 1. Período de 2015 até 2022 (Classificação antiga)
 execucao_ate_2022 <- execucao_base_filtrada %>% 

@@ -65,7 +65,7 @@ if (exists("s3_sync_recent")) {
 
 ## 3. Padrão em Scripts Python (`etl/` e `rpa/`)
 
-- Use Python para RPAs (Playwright/Selenium/APIs específicas) em `rpa/` e caminhos via `AURORA_RAW_DIR` / `AURORA_DATA_DIR`.
+- Use Python para RPAs (Playwright/Selenium/APIs específicas) em `rpa/` e resolva credenciais (`credentials.yml`) e pastas de trabalho via `AURORA_RAW_DIR` / `AURORA_DATA_DIR` (nunca `PROJECT_ROOT / "data"`).
 - Habilite o auto-sync no topo do script:
 ```python
 import pathlib as _p, sys as _s
@@ -81,7 +81,7 @@ for _parent in _p.Path(__file__).resolve().parents:
 
 ## 4. Modelagem Gold e Chaves Territoriais
 
-- **Tabela mestra de regionalização:** `out_path("parquet/df_demografia_pe.parquet")` (`etl/municipios/etl_demografia_pe.R`) para obter `regiao_de_desenvolvimento` (12 RDs), `regiao_de_saude` (GERES), `gerencia_regional_de_educacao` (GRE), `regiao_fiscal`, `Macrorregião`, `Mesorregião`, `Microrregião`, `bioma`, `aridez` e `hierarquia_regic`.
+- **Tabela mestra de regionalização:** `out_path("parquet/df_demografia_pe.parquet")` (`etl/municipios/etl_demografia_pe.R`) para obter `regiao_de_desenvolvimento` (12 RDs), `regiao_de_saude` (GERES), `gerencia_regional_de_educacao` (GRE), `regiao_fiscal`, `Macrorregião`, `Mesorregião`, `Microrregião`, `bioma`, `aridez` e `hierarquia_regic`. Ao ler `df_demografia_pe.geojson` (`pe_sf`), normalize sempre com `janitor::clean_names()` e `rename(populacao = any_of("pop_2026"))`, renomeando colunas de join explicitamente em vez de depender de sufixos `_2`.
 - **Chaves municipais (`ibge7` vs. `ibge6`):** armazenar sempre como **caractere** preservando zeros à esquerda (`ibge7` 7 dígitos; `ibge6` 6 dígitos, padrão de `df_indicadores.parquet` e `.geojson`). Verificar cobertura dos **185 municípios** (184 + Fernando de Noronha). Na REGIC, cruzar via `arranjos_populacionais_pe.parquet`.
 - **Camada Gold enxuta (Fato × Metadados):**
   - Em `df_indicadores.parquet`, manter estrutura longa enxuta `(cod_municipio/ibge6, sigla_indicador, ano)` sem repetir colunas textuais descritivas.

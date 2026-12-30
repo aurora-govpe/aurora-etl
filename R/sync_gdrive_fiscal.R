@@ -37,6 +37,15 @@ if (!grepl(":$", remote_name)) remote_name <- paste0(remote_name, ":")
 dir_gdrive_fiscal <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "fiscal")
 dir.create(dir_gdrive_fiscal, recursive = TRUE, showWarnings = FALSE)
 
+# Pastas do Google Drive espelhadas via --drive-root-folder-id
+pastas_fiscal <- list(
+  list(
+    id = "1dcOINn1oYKJx1CSTGB1_3xoqmDw8cZ2L",
+    dest = file.path(dir_gdrive_fiscal, "op_cred_acompanhamento"),
+    script = "etl_op_cred_acompanhamento.R"
+  )
+)
+
 # Tabela de fontes do Google Drive usadas pelos ETLs de fiscal
 fontes_fiscal <- data.frame(
   drive_id = c(
@@ -68,6 +77,24 @@ fontes_fiscal <- data.frame(
 
 cat("=== [1/2] Baixando/atualizando fontes do Google Drive via rclone ===\n")
 downloaded <- character()
+
+for (p in pastas_fiscal) {
+  dir.create(p$dest, recursive = TRUE, showWarnings = FALSE)
+  cat(sprintf("-> Pasta %s (%s) -> %s... ", p$id, p$script, p$dest))
+  res <- system2(
+    command = rclone_bin,
+    args = c("copy", remote_name, shQuote(p$dest), "--drive-root-folder-id", p$id),
+    stdout = TRUE,
+    stderr = TRUE
+  )
+  status <- attr(res, "status")
+  if (!is.null(status) && status != 0) {
+    cat("FALHOU\n")
+    stop("Erro no rclone para pasta ", p$id, ":\n", paste(res, collapse = "\n"))
+  }
+  cat("OK\n")
+  downloaded <- c(downloaded, list.files(p$dest, recursive = TRUE, full.names = TRUE))
+}
 
 for (i in seq_len(nrow(fontes_fiscal))) {
   id <- fontes_fiscal$drive_id[i]

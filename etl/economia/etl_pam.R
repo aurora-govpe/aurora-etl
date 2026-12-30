@@ -12,7 +12,7 @@ for (.g in c("R/garage_s3.R", "../R/garage_s3.R", "../../R/garage_s3.R")) {
 # ==============================================================================
 # Extrai dados da PAM para Pernambuco (por município e total UF)
 # Tabela SIDRA 5457: Lavouras temporárias e permanentes
-# Camada Prata: C:\dados\dados brutos\aurora\agricultura
+# Camada Prata: C:\dados\dados brutos\aurora\economia\pam_pe_bruto.parquet
 # Camada Ouro:  C:\dados\aurora\parquet\pam_agricultura.parquet
 # ==============================================================================
 
@@ -25,16 +25,7 @@ suppressPackageStartupMessages({
   library(arrow)
 })
 
-# 1. Resolução dinâmica de caminhos ---------------------------------------------
-caminhos_paths <- c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")
-for (p in caminhos_paths) {
-  if (file.exists(p)) {
-    source(p)
-    break
-  }
-}
-
-# 2. Definição dos diretórios Prata e Ouro ---------------------------------------
+# 1. Definição dos diretórios Prata e Ouro ---------------------------------------
 dir_prata <- file.path(DIR_RAW_AURORA, "economia")
 dir_ouro  <- file.path(DIR_OUT_AURORA, "parquet")
 
@@ -64,12 +55,25 @@ cat("📥 Baixando dados da API SIDRA (Municípios e Total PE)...\n")
 lista_pam <- lapply(urls_sidra_pam, function(u) {
   resp <- request(u) |>
     req_headers("User-Agent" = "Aurora-ETL/1.0 (Governo de Pernambuco)") |>
+    req_retry(
+      max_tries = 3,
+      is_transient = \(r) resp_status(r) %in% c(429, 500, 502, 503, 504),
+      backoff = ~ 3
+    ) |>
+    req_timeout(60) |>
     req_perform()
   d <- fromJSON(resp_body_string(resp))
+  if (is.null(d) || nrow(d) < 2) {
+    stop(glue::glue("[PAM] Resposta vazia ou incompleta da API SIDRA: {u}"))
+  }
   colnames(d) <- d[1, ]
-  as_tibble(d[-1, ])
+  as_tibble(d[-1, , drop = FALSE])
 })
 df_pam_bruto <- bind_rows(lista_pam)
+
+if (nrow(df_pam_bruto) == 0) {
+  stop("[PAM] Nenhum registro retornado pela API SIDRA. Abortando para evitar gravação de 0 linhas.")
+}
 
 # 4. Gravação da Camada Prata (Raw / Dados Brutos) ------------------------------
 arquivo_prata_pqt <- file.path(dir_prata, "pam_pe_bruto.parquet")
@@ -151,6 +155,9 @@ df_pam_ouro <- df_pam_ouro %>%
   arrange(nivel_territorial_codigo, unidade_geografica, ano)
 
 # 6. Gravação da Camada Ouro (Parquet) ------------------------------------------
+if (nrow(df_pam_ouro) == 0) {
+  stop("[PAM] Base ouro resultante possui 0 linhas. Abortando gravação.")
+}
 arquivo_ouro_parquet <- file.path(dir_ouro, "pam_agricultura.parquet")
 write_parquet(df_pam_ouro, arquivo_ouro_parquet)
 

@@ -25,15 +25,6 @@ suppressPackageStartupMessages({
   library(arrow)
 })
 
-# 1. Resolução dinâmica de caminhos ---------------------------------------------
-caminhos_paths <- c("R/paths.R", "paths.R", "../R/paths.R", "../../R/paths.R", "etl/paths.R")
-for (p in caminhos_paths) {
-  if (file.exists(p)) {
-    source(p)
-    break
-  }
-}
-
 if (!exists("DIR_RAW_AURORA")) DIR_RAW_AURORA <- "C:/dados/dados brutos/aurora"
 if (!exists("DIR_OUT_AURORA")) DIR_OUT_AURORA <- "C:/dados/aurora"
 
@@ -184,14 +175,29 @@ cat("\n📊 AUDITORIA DE INTEGRIDADE POR ANO (CAMADA PRATA):\n")
 print(df_auditoria, n = Inf)
 
 anos_faltantes <- df_auditoria %>%
-  filter(linhas_brutas == 0 | (ano < ano_corrente & municipios_distintos < 100)) %>%
+  filter(ano < ano_corrente & (linhas_brutas == 0 | municipios_distintos < 100)) %>%
   pull(ano)
 
 if (length(anos_faltantes) > 0) {
   stop(glue::glue(
-    "\n❌ VALIDAÇÃO FALHOU! Os anos {paste(anos_faltantes, collapse = ', ')} estão ausentes ou incompletos. ",
+    "\n❌ VALIDAÇÃO FALHOU! Os anos fechados {paste(anos_faltantes, collapse = ', ')} estão ausentes ou incompletos. ",
     "Como os demais anos já foram salvos em cache, basta rodar novamente para tentar apenas os pendentes."
   ))
+}
+
+ano_corrente_vazio <- df_auditoria %>%
+  filter(ano == ano_corrente & linhas_brutas == 0) %>%
+  nrow() > 0
+
+if (ano_corrente_vazio) {
+  warning(glue::glue(
+    "[SICOR v2] Ano corrente ({ano_corrente}) ainda sem registros publicados/disponíveis na API e sem cache local. ",
+    "Prosseguindo apenas com os anos fechados validados."
+  ))
+}
+
+if (length(dados_acumulados) == 0) {
+  stop("[SICOR v2] Nenhum ano válido disponível. Abortando para evitar gravação de 0 linhas.")
 }
 
 df_sicor_bruto <- bind_rows(dados_acumulados)

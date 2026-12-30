@@ -8,7 +8,7 @@ Memória técnica do pipeline [`etl/fiscal/etl_execucao_regionalizada.R`](file:/
 
 - **Entradas:**
   - `raw_path("efisco", "liquidacao_bdpe.parquet")` (liquidações e-Fisco / BigDataPE)
-  - `C:/dados/dados brutos/aurora/efisco/cache_cnpj_rfb.parquet` (cache incremental via BrasilAPI `/api/cnpj/v1/{cnpj}`, 3 req/s, 17.222 CNPJs em cache)
+  - `raw_path("efisco", "cache_cnpj_rfb.parquet")` (cache incremental via BrasilAPI `/api/cnpj/v1/{cnpj}`, 3 req/s, 17.222 CNPJs em cache)
   - `raw_path("efisco", "de_para_tricentenario_acoes.xlsx")` (de-para incremental por `chave_convenio` para raiz CNPJ `10583920`)
   - `raw_path("maes_raw.parquet")` (Mães de Pernambuco via BDPE `maespe_beneficiarias_municipio`)
   - `raw_path("mobilidade", "od_municipios.parquet")` (matriz Origem–Destino VEM, 9.940 linhas, 15 municípios, sem nulos)
@@ -16,8 +16,8 @@ Memória técnica do pipeline [`etl/fiscal/etl_execucao_regionalizada.R`](file:/
   - `out_path("parquet/df_demografia_pe.parquet")` (nomes oficiais e códigos IBGE7)
 - **Saídas (`DIR_OUT_AURORA/parquet/` + Garage S3 — execução validada em 2026-12-18):**
   - `efisco_liquidacao_convenios.parquet` (**1.366.107** linhas)
-  - `efisco_dim_credor_convenios.parquet` (**71.014** linhas) e `C:/dados/dados brutos/aurora/efisco/lista_credor_convenios.xlsx`
-  - `efisco_bridge_convenio_credor.parquet` (**322.827** linhas; `0` `NA`/`Inf` em `valor_liquido_le_2`)
+  - `efisco_dim_credor_convenios.parquet` (**71.014** linhas) e `raw_path("efisco", "lista_credor_convenios.xlsx")`
+  - `efisco_bridge_convenio_credor.parquet` (**322.827** linhas; `0` `NA`/`Inf` em `valor_liquido_le_2`; PK validada: `(chave_convenio, id_credor, ano, gpoacao_cd, gposubacao_cd, modalidade_despesa_cod, cod_ibge_municipio_repasse, criterio_regionalizacao)`)
 
 ---
 
@@ -58,4 +58,5 @@ Cada linha traz duas óticas complementares e duas colunas de controle:
 
 ## 4. Pendências e Expansão Futura
 
+- Reconciliar diferença de **567 linhas** em `origem_estabelecimento` (`138.952 + 31.767 + 151.541 = 322.260` vs. `322.827` linhas totais da bridge).
 - Avaliar inclusão da modalidade `67` (PPP BRTs no CTM, ação `3929`), generalização do de-para de ações para outras OSSs multi-unidade (IMIP, FGH, HCP) via coluna `raiz_cnpj`, e regionalização de outras UGs descentralizadas (GERES, GREs, demais hospitais regionais).

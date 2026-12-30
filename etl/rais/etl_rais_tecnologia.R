@@ -20,7 +20,16 @@ library(readxl)
 library(tidyverse)
 
 # 1. Configuração do Caminho e Autenticação Dinâmica ----
-json_path <- "data/r-sheets-hugo-5cbf046d3e22.json"
+json_candidates <- c(
+  if (exists("DIR_RAW_AURORA")) file.path(DIR_RAW_AURORA, "r-sheets-hugo-5cbf046d3e22.json") else NA_character_,
+  "data/r-sheets-hugo-5cbf046d3e22.json"
+)
+json_candidates <- json_candidates[!is.na(json_candidates)]
+json_path <- json_candidates[file.exists(json_candidates)][1]
+
+if (is.na(json_path) || !file.exists(json_path)) {
+  stop("Credencial GCP não encontrada. Caminhos verificados: ", paste(json_candidates, collapse = ", "))
+}
 
 # Autenticar a sessão do BigQuery com a conta de serviço
 bq_auth(path = json_path)

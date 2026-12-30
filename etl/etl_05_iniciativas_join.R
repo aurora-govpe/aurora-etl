@@ -330,14 +330,28 @@ iniciativas_cidades_limpas <- df_iniciativas2 %>%
   left_join(pe_sf %>% st_drop_geometry() %>% 
               select(municipio, ibge7, regiao_de_desenvolvimento, longitude_sede = longitude, latitude_sede = latitude, pop_2026) %>% 
               mutate(municipio = str_to_lower(municipio)),
+              janitor::clean_names() %>%
+              rename(populacao = any_of("pop_2026")) %>%
+              select(
+                municipio_sf = municipio,
+                ibge7,
+                regiao_de_desenvolvimento_sf = regiao_de_desenvolvimento,
+                longitude_sede = longitude,
+                latitude_sede = latitude,
+                any_of("populacao")
+              ) %>% 
+              mutate(municipio = str_to_lower(municipio_sf)),
             by = join_by(municipio)) %>% 
   select(-municipio) %>% 
+  rename(municipio = municipio_sf) %>%
   mutate(
     latitude = if_else(is.na(latitude), if_else(is.na(latitude_sede), -8.3826, latitude_sede), latitude),
     longitude = if_else(is.na(longitude), if_else(is.na(longitude_sede), -37.8647, longitude_sede), longitude)
   ) %>% 
   janitor::clean_names() %>% 
   # mutate(regiao_de_desenvolvimento = coalesce(regiao_de_desenvolvimento_2, regiao_de_desenvolvimento)) %>% 
+  mutate(regiao_de_desenvolvimento = coalesce(regiao_de_desenvolvimento_sf, regiao_de_desenvolvimento)) %>% 
+  select(-regiao_de_desenvolvimento_sf) %>% 
   ungroup() %>% 
   group_by(id) %>% 
   mutate(fator_de_divisao_municipio = 1/n()) %>% 
