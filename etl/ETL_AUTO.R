@@ -95,7 +95,16 @@ rotinas <- list(
     'saude/etl_sih_fluxos_pe.R',
     'saude/etl_cnes_oferta_pe.R',
     'economia/etl_rede_empresas_trabalho_pe.R',
-    'regic/etl_painel_redes_consolidado.R'
+    'regic/etl_painel_redes_consolidado.R',
+    # Gastos Estaduais (e-Fisco Regionalizado)
+    'fiscal/etl_execucao_regionalizada.R',
+    # Obras, Habitação & Painel H3 (res 8)
+    'obras/etl_cno_pe.R',
+    'obras/etl_mcmv_pe.R',
+    'obras/etl_obrasgov_pe.R',
+    'obras/etl_perpart_pe.R',
+    'obras/etl_painel_h3_res8_pe.R',
+    'obras/etl_censo2022_qualidade_habitacao_pe.R'
     #'municipios/etl_converter_rds_para_parquet.R'
   ),
   
@@ -133,7 +142,8 @@ rotinas <- list(
     'educacao/etl_etes_municipios.R',
     'educacao/etl_rede_educacao_basica_pe.R',
     'educacao/etl_censo_superior_redes_pe.R',
-    'regic/etl_infraestrutura_redes_pe.R'
+    'regic/etl_infraestrutura_redes_pe.R',
+    'economia/etl_economia_regional_rd.R'
   ),
   
   # ROTINAS DE SERVIDOR / ESPECIAIS

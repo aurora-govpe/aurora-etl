@@ -190,12 +190,35 @@ cli_alert_success("Bases da SEDU processadas ({nrow(seduh_df_multi)} registros).
 url_dados_perpart <- "https://docs.google.com/spreadsheets/d/1N-y4OfG9OQLspGGKwlFQD2DD1OhLU6zJ1n9oThQxeC0/edit?gid=467727708#gid=467727708"
 
 path_perpart_xlsx <- file.path(dirname(DIR_RAW_AURORA), "gdrive", "iniciativas", "perpart.xlsx")
-s3_ensure_path(path_perpart_xlsx)
-perpart_df_multi <- readxl::read_excel(path = path_perpart_xlsx, sheet = "BASE ANA_NT") %>%
+
+# Lê direto da Google Sheet ao vivo (mesma fonte do aurora_chatbot/etl/etl_perpart.R), com fallback local se offline
+perpart_raw <- tryCatch({
+  cred_perpart <- c(auth_hugo_path, "data/r-sheets-hugo-5cbf046d3e22.json")
+  cred_perpart <- cred_perpart[file.exists(cred_perpart)][1]
+  if (!is.na(cred_perpart)) {
+    googlesheets4::gs4_auth(
+      path   = cred_perpart,
+      scopes = "https://www.googleapis.com/auth/spreadsheets"
+    )
+  }
+  cli_alert_info("Lendo PERPART (BASE ANA_NT) diretamente da Google Sheet oficial...")
+  googlesheets4::read_sheet(ss = url_dados_perpart, sheet = "BASE ANA_NT")
+}, error = function(e) {
+  cli_alert_warning("Falha ao ler PERPART ao vivo ({conditionMessage(e)}). Usando espelho local: {.path {path_perpart_xlsx}}")
+  s3_ensure_path(path_perpart_xlsx)
+  readxl::read_excel(path = path_perpart_xlsx, sheet = "BASE ANA_NT")
+})
+
+perpart_df_multi <- perpart_raw %>%
   clean_names() %>%
   select(!starts_with("x")) %>%
   rename(status_detalhado = status) %>%
-  mutate(across(c(lat, long), ~ map_chr(.x, ~ if (is.null(.x) || length(.x) == 0) NA_character_ else as.character(.x)))) %>%
+  mutate(across(where(is.list), ~ map_chr(.x, ~ if (is.null(.x) || length(.x) == 0) NA_character_ else as.character(.x)))) %>%
+  mutate(
+    across(c(lat, long), ~ if_else(is.na(.x), NA_character_, as.character(.x))),
+    regularizacoes = suppressWarnings(as.numeric(regularizacoes)),
+    mulheres       = suppressWarnings(as.numeric(mulheres))
+  ) %>%
   mutate(
     eixo_estrategico       = "DESENVOLVIMENTO SUSTENTÁVEL",
     iniciativa_estrategica = "PROGRAMA MORAR BEM",

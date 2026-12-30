@@ -61,10 +61,15 @@ arquivos_parquet <- c(
   "parquet/dim_contrato.parquet",
   "parquet/dim_despesa_gerencial.parquet",
 
-  # Aurora Iniciativas ---------------------------------------------------------
+  # Aurora Iniciativas & Programas -------------------------------------------
   "parquet/df_iniciativas.parquet",
   "parquet/df_iluminacao.parquet",
+  "parquet/df_obras.parquet",
+  "parquet/df_habitacao.parquet",
+  "parquet/df_regularizacoes.parquet",
+  "parquet/ppcof_co_financiamento.parquet",
   "parquet/dados_emendas.parquet",
+  "parquet/dados_emendas_atual.parquet",
   "parquet/df_convenios_receita.parquet",
   "parquet/df_cozinhas.parquet",
   "parquet/df_transporte.parquet",
@@ -72,7 +77,11 @@ arquivos_parquet <- c(
   "parquet/df_pcp.parquet",
   "parquet/ficha_municipal.parquet",
 
-  ## Aurora Municípios - UFs, Regiões & Matriz Territorial ---------------------
+  ## Aurora Municípios - Base Municipal, UFs, Regiões & Matriz Territorial -----
+  "parquet/df_demografia_pe.parquet",
+  "parquet/metadados_indicadores_mun.parquet",
+  "parquet/dados_fiscais.parquet",
+  "parquet/df_rais_vocacoes.parquet",
   "parquet/df_indicadores_ufs.parquet",
   "parquet/df_indicadores.parquet",
   "parquet/df_indicadores_regioes.parquet",
@@ -80,6 +89,7 @@ arquivos_parquet <- c(
   "parquet/regic_pe_main.parquet",
   "parquet/arranjos_populacionais_pe.parquet",
   "parquet/regic_pe_fluxos.parquet",
+  "parquet/df_censo2022_genero_domicilios_pe.parquet",
 
   ## Aurora Municípios - Dinâmica das Empresas (SEPLAG) -----------------------
   "parquet/df_empresas_resumo_municipal.parquet",
@@ -91,7 +101,7 @@ arquivos_parquet <- c(
   "parquet/df_empresas_cnae_setor.parquet",
   "parquet/df_empresas_bairros_recife.parquet",
 
-  ## Aurora Municípios - Economia, Emprego, Comércio e Finanças --------------
+  ## Aurora Municípios - Economia, Agropecuária, Emprego, Comércio e Finanças --
   "parquet/df_caged_municipios_pe.parquet",
   "parquet/df_caged_municipios_cnae_pe.parquet",
   "parquet/df_pix_municipios_pe.parquet",
@@ -100,6 +110,54 @@ arquivos_parquet <- c(
   "parquet/df_comex_estadual_ncm_pe.parquet",
   "parquet/pmc_comercio_varejista.parquet",
   "parquet/pim_producao_industrial.parquet",
+  "parquet/pam_municipios_pe_historico.parquet",
+  "parquet/lspa_pernambuco_serie_mensal.parquet",
+  "parquet/pam_agricultura.parquet",
+  "parquet/ppm_pecuaria.parquet",
+  "parquet/ppm_aquicultura.parquet",
+  "parquet/credito_rural_sicor.parquet",
+  "parquet/df_base_rd_setor.parquet",
+  "parquet/df_ql_rd.parquet",
+  "parquet/df_hhi_rd.parquet",
+  "parquet/df_shift_share_rd.parquet",
+  "parquet/df_indicadores_complementares_rd.parquet",
+
+  ## Aurora Municípios - Obras, Habitação & Painel H3 (res 8) ------------------
+  "parquet/df_mcmv_projects_pe.parquet",
+  "parquet/df_mcmv_financing_summary_pe.parquet",
+  "parquet/df_cno_pe.parquet",
+  "parquet/df_cno_areas_pe.parquet",
+  "parquet/df_cno_cnaes_pe.parquet",
+  "parquet/df_obrasgov_pe.parquet",
+  "parquet/df_obrasgov_execucao_pe.parquet",
+  "parquet/df_obrasgov_empenhos_pe.parquet",
+  "parquet/df_perpart_pe.parquet",
+  "parquet/df_censo2022_qualidade_hab_mun_pe.parquet",
+  "parquet/df_painel_obras_h3_res8_pe.parquet",
+  "parquet/habitacao_h3_pontos.parquet",
+
+  ## Aurora Municípios - Pernambuco em Rede ------------------------------------
+  "parquet/painel_redes_municipios_pe.parquet",
+  "parquet/painel_redes_imediata_pe.parquet",
+  "parquet/rede_regic_municipios.parquet",
+  "parquet/regic_divisoes_municipios_pe.parquet",
+  "parquet/regic_aderencia_divisoes_pe.parquet",
+  "parquet/regic_alcance_polos_pe.parquet",
+  "parquet/regic_fluxos_gestao_territorio_pe.parquet",
+  "parquet/regic_redes_particao_pe.parquet",
+  "parquet/regic_redes_resumo_pe.parquet",
+  "parquet/regic_redes_tematicas_pe.parquet",
+  "parquet/saude_sih_fluxos_od_pe.parquet",
+  "parquet/saude_cnes_estabelecimentos_pe.parquet",
+  "parquet/saude_cnes_habilitacoes_pe.parquet",
+  "parquet/economia_rede_matriz_filial_pe.parquet",
+  "parquet/educacao_ies_campus_pe.parquet",
+  "parquet/educacao_superior_areas_redes_pe.parquet",
+
+  ## Aurora Municípios - Gastos Estaduais (e-Fisco Regionalizado) --------------
+  "parquet/efisco_liquidacao_convenios.parquet",
+  "parquet/efisco_dim_credor_convenios.parquet",
+  "parquet/efisco_bridge_convenio_credor.parquet",
 
   ## Aurora Municípios - COMPESA & Infraestrutura Hídrica ----------------------
   "parquet/compesa_iniciativas_srhs.parquet",
@@ -112,13 +170,13 @@ arquivos_parquet <- c(
 )
 
 # Prepara os caminhos completos locais (enviando apenas os que existem)
-arquivos_completos <- file.path(dir_local, arquivos)
+arquivos_completos <- unique(file.path(dir_local, arquivos))
 arquivos_completos <- arquivos_completos[file.exists(arquivos_completos)]
 
-arquivos_completos_parquet <- file.path(dir_local, arquivos_parquet)
+arquivos_completos_parquet <- unique(file.path(dir_local, arquivos_parquet))
 arquivos_completos_parquet <- arquivos_completos_parquet[file.exists(arquivos_completos_parquet)]
 
-arquivos_completos_geojson <- file.path(dir_local, arquivos_geojson)
+arquivos_completos_geojson <- unique(file.path(dir_local, arquivos_geojson))
 arquivos_completos_geojson <- arquivos_completos_geojson[file.exists(arquivos_completos_geojson)]
 
 # --- 3. Envio (Upload) ---
